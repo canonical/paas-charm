@@ -492,25 +492,6 @@ class PaasConfig(BaseModel):
             )
         return config
 
-    def validate_relations(self, relation_interfaces: typing.Mapping[str, str | None]) -> None:
-        """Validate configured relation settings against declared charm relation metadata.
-
-        Args:
-            relation_interfaces: Mapping of declared relation endpoint names to Juju interfaces.
-
-        Raises:
-            PaasConfigError: If an endpoint is unknown, its interface does not accept settings,
-                or its configuration model does not match the interface.
-        """
-        for endpoint, relation_config in self.relations.items():  # pylint: disable=no-member
-            expected_cls = _resolve_relation_config_cls(endpoint, relation_interfaces)
-            if not isinstance(relation_config, expected_cls):
-                raise PaasConfigError(
-                    f"{CONFIG_FILE_NAME}: relations.{endpoint} expected {expected_cls.__name__} "
-                    f"for interface {relation_interfaces[endpoint]!r}, "
-                    f"got {type(relation_config).__name__}"
-                )
-
     def application_port(self, *, default_port: int) -> int:
         """Return the configured application port or the framework default.
 

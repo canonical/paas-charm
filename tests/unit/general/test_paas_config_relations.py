@@ -135,11 +135,13 @@ class TestRelationConfigDispatch:
         with pytest.raises(TypeError, match="expected _DummyOpenSearchRelationConfig"):
             config.get_relation_config("oidc", _DummyOpenSearchRelationConfig)
 
-    def test_validate_relations_incompatible_model_type(self, monkeypatch):
+    def test_incompatible_model_type_rejected(self, monkeypatch):
         """Reject pre-built RelationConfig instances that do not match the endpoint interface."""
         monkeypatch.setitem(
             RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
         )
-        config = PaasConfig(relations={"opensearch": OAuthRelationConfig()})
         with pytest.raises(PaasConfigError, match="expected _DummyOpenSearchRelationConfig"):
-            config.validate_relations({"opensearch": "opensearch_client"})
+            PaasConfig.model_validate(
+                {"relations": {"opensearch": OAuthRelationConfig()}},
+                context={"relation_interfaces": {"opensearch": "opensearch_client"}},
+            )

@@ -273,15 +273,6 @@ def context_factory_fixture(
             _add_oauth_metadata(charmcraft)
         if no_database_metadata:
             charmcraft["requires"].pop("postgresql")
-        relation_interfaces = {
-            endpoint: meta["interface"]
-            for endpoint, meta in charmcraft.get("requires", {}).items()
-        }
-        resolved_paas_config = (
-            paas_config
-            if paas_config is not None
-            else read_paas_config(root, relation_interfaces=relation_interfaces)
-        )
         context_root = tmp_path / "contexts" / f"{root.parent.name}-{context_count}"
         context_root.mkdir(parents=True)
         (context_root / "charmcraft.yaml").write_text(yaml.safe_dump(charmcraft), encoding="utf-8")
@@ -290,10 +281,25 @@ def context_factory_fixture(
             "config": charmcraft.pop("config", {}),
             "meta": charmcraft,
         }
+
+        def _read_paas_config(
+            _charm_root=None,
+            *,
+            relation_interfaces=None,
+        ) -> PaasConfig:
+            if paas_config is not None:
+                if relation_interfaces is not None and paas_config.relations:
+                    PaasConfig.model_validate(
+                        {"relations": paas_config.relations},
+                        context={"relation_interfaces": relation_interfaces},
+                    )
+                return paas_config
+            return read_paas_config(root, relation_interfaces=relation_interfaces)
+
         stack.enter_context(
             unittest_mock.patch(
                 "paas_charm.charm.read_paas_config",
-                return_value=resolved_paas_config,
+                side_effect=_read_paas_config,
             )
         )
         return stack.enter_context(
