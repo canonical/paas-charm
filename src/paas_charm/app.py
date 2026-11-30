@@ -56,7 +56,6 @@ class WorkloadConfig:  # pylint: disable=too-many-instance-attributes
         metrics_path: path to scrape for metrics.
         metrics_port: port on which the application exposes metrics.
         unit_name: Name of the unit. Needed to know if schedulers should run here.
-        tracing_enabled: True if tracing should be enabled.
         logging_format: Structured logging format to use; ``LoggingFormat.NONE`` for default.
     """
 
@@ -72,7 +71,6 @@ class WorkloadConfig:  # pylint: disable=too-many-instance-attributes
     metrics_path: str | None = "/metrics"
     metrics_port: int = 8080
     unit_name: str
-    tracing_enabled: bool = False
     logging_format: LoggingFormat = LoggingFormat.NONE
 
     def should_run_scheduler(self) -> bool:

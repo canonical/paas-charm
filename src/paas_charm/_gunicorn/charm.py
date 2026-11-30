@@ -24,6 +24,19 @@ class GunicornBase(PaasCharm):
     @property
     def _workload_config(self) -> WorkloadConfig:
         """Return a WorkloadConfig instance."""
+        return create_workload_config(
+            framework_name=self._framework_name,
+            unit_name=self.unit.name,
+            state_dir=self._state_dir,
+            paas_config=self._paas_config,
+        )
+
+    def _is_tracing_enabled(self) -> bool:
+        """Return whether the built-in tracing relation is ready.
+
+        Returns:
+            True if the built-in tracing relation is ready.
+        """
         tracing_relation = next(
             (
                 relation
@@ -32,13 +45,7 @@ class GunicornBase(PaasCharm):
             ),
             None,
         )
-        return create_workload_config(
-            framework_name=self._framework_name,
-            unit_name=self.unit.name,
-            state_dir=self._state_dir,
-            tracing_enabled=bool(tracing_relation and tracing_relation.is_ready()),
-            paas_config=self._paas_config,
-        )
+        return bool(tracing_relation and tracing_relation.is_ready())
 
     def create_webserver_config(self) -> WebserverConfig:
         """Validate worker_class and create a WebserverConfig instance from the charm config.
@@ -94,6 +101,7 @@ class GunicornBase(PaasCharm):
             webserver_config=self.create_webserver_config(),
             workload_config=self._workload_config,
             container=self.unit.get_container(self._workload_config.container_name),
+            tracing_enabled=self._is_tracing_enabled(),
         )
 
         return WsgiApp(

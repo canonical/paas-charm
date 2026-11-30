@@ -133,7 +133,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._database_requirers = make_database_requirers(self, self.app.name)
 
         requires: dict[str, RelationMeta] = self.framework.meta.requires
-        self._custom_relations: list[CustomRelation] = []
         self._rabbitmq = self._init_rabbitmq(requires)
         self._openfga = self._init_openfga(requires)
         self._http_proxy = self._init_http_proxy(requires)
@@ -207,7 +206,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             self._reconcile_without_migrations,
         )
 
-        self._custom_relations = self._init_custom_relations(
+        self._custom_relations: list[CustomRelation] = self._init_custom_relations(
             builtin_relations=self.builtin_relations
         )
 
