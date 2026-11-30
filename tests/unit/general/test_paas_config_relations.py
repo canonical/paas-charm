@@ -1,0 +1,145 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+"""Unit tests for interface-dispatched relation configuration in paas_config."""
+
+import typing
+
+import pytest
+import yaml
+from pydantic import Field
+
+from paas_charm.exceptions import PaasConfigError
+from paas_charm.paas_config import (
+    CONFIG_FILE_NAME,
+    RELATION_CONFIG_BY_INTERFACE,
+    OAuthRelationConfig,
+    PaasConfig,
+    RelationConfig,
+    read_paas_config,
+)
+
+
+class _DummyOpenSearchRelationConfig(RelationConfig):
+    """Test RelationConfig subclass with a required field."""
+
+    extra_user_roles: typing.Literal["admin"] = Field(alias="extra-user-roles")
+
+
+class TestRelationConfigDispatch:
+    """Tests for interface-dispatched relation configuration validation."""
+
+    def test_multiple_oauth_and_optional_other_relation(self, tmp_path, monkeypatch):
+        """Dispatch multiple endpoints across different RelationConfig subclasses."""
+        monkeypatch.setitem(
+            RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
+        )
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump(
+                {
+                    "relations": {
+                        "user-oauth": {"redirect-path": "/user/cb"},
+                        "admin-oauth": {"redirect-path": "/admin/cb", "scopes": ["openid"]},
+                        "opensearch": {"extra-user-roles": "admin"},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        config = read_paas_config(
+            tmp_path,
+            relation_interfaces={
+                "user-oauth": "oauth",
+                "admin-oauth": "oauth",
+                "opensearch": "opensearch_client",
+            },
+        )
+        assert config.get_relation_config("user-oauth", OAuthRelationConfig) == (
+            OAuthRelationConfig(redirect_path="/user/cb")
+        )
+        assert config.get_relation_config("admin-oauth", OAuthRelationConfig) == (
+            OAuthRelationConfig(redirect_path="/admin/cb", scopes=["openid"])
+        )
+        assert config.get_relation_config("opensearch", _DummyOpenSearchRelationConfig) == (
+            _DummyOpenSearchRelationConfig(extra_user_roles="admin")
+        )
+        assert config.get_relation_config("missing", OAuthRelationConfig) is None
+
+    def test_empty_required_relation_does_not_fall_back_to_oauth(self, tmp_path, monkeypatch):
+        """Empty mapping for an interface with required fields fails strictly."""
+        monkeypatch.setitem(
+            RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
+        )
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump({"relations": {"opensearch": {}}}),
+            encoding="utf-8",
+        )
+        with pytest.raises(PaasConfigError) as exc_info:
+            read_paas_config(
+                tmp_path,
+                relation_interfaces={"opensearch": "opensearch_client"},
+            )
+        assert "relations.opensearch.extra-user-roles" in str(exc_info.value)
+
+    def test_omitted_optional_relation_allowed(self, tmp_path, monkeypatch):
+        """Declared relations may be omitted from paas-config.yaml."""
+        monkeypatch.setitem(
+            RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
+        )
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump({"relations": {"oidc": {}}}),
+            encoding="utf-8",
+        )
+        config = read_paas_config(
+            tmp_path,
+            relation_interfaces={"oidc": "oauth", "opensearch": "opensearch_client"},
+        )
+        assert config.get_relation_config("oidc", OAuthRelationConfig) == OAuthRelationConfig()
+        assert config.get_relation_config("opensearch", _DummyOpenSearchRelationConfig) is None
+
+    def test_raw_relations_without_context_rejected(self, tmp_path):
+        """Reject raw relation mappings when relation_interfaces context is omitted."""
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump({"relations": {"oidc": {}}}),
+            encoding="utf-8",
+        )
+        with pytest.raises(PaasConfigError) as exc_info:
+            read_paas_config(tmp_path)
+        assert "relations.oidc" in str(exc_info.value)
+
+    @pytest.mark.parametrize(
+        "endpoint, diagnostic",
+        [
+            pytest.param("missing", "unknown endpoint 'missing'", id="unknown-endpoint"),
+            pytest.param(
+                "db",
+                "interface 'postgresql_client' does not accept settings",
+                id="unsupported-interface",
+            ),
+        ],
+    )
+    def test_unknown_endpoint_and_unsupported_interface_rejected_in_read(
+        self, tmp_path, endpoint, diagnostic
+    ):
+        """Reject unknown endpoints and unsupported interfaces during read_paas_config."""
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump({"relations": {endpoint: {}}}),
+            encoding="utf-8",
+        )
+        with pytest.raises(PaasConfigError, match=diagnostic):
+            read_paas_config(tmp_path, relation_interfaces={"db": "postgresql_client"})
+
+    def test_get_relation_config_type_mismatch(self):
+        """Raise TypeError when requesting a relation with the wrong config type."""
+        config = PaasConfig(relations={"oidc": OAuthRelationConfig()})
+        with pytest.raises(TypeError, match="expected _DummyOpenSearchRelationConfig"):
+            config.get_relation_config("oidc", _DummyOpenSearchRelationConfig)
+
+    def test_validate_relations_incompatible_model_type(self, monkeypatch):
+        """Reject pre-built RelationConfig instances that do not match the endpoint interface."""
+        monkeypatch.setitem(
+            RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
+        )
+        config = PaasConfig(relations={"opensearch": OAuthRelationConfig()})
+        with pytest.raises(PaasConfigError, match="expected _DummyOpenSearchRelationConfig"):
+            config.validate_relations({"opensearch": "opensearch_client"})

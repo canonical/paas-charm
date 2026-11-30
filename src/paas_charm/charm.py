@@ -29,14 +29,12 @@ from paas_charm.databases import make_database_requirers
 from paas_charm.exceptions import (
     CharmConfigInvalidError,
     CustomRelationError,
-    PaasConfigError,
     RelationDataError,
 )
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
 from paas_charm.oauth import PaaSOAuthRequirer
 from paas_charm.observability import Observability
 from paas_charm.paas_config import (
-    CONFIG_FILE_NAME,
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
     ConfigOptions,
     LoggingFormat,
@@ -112,7 +110,12 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         """
         super().__init__(framework)
         self._framework_name = framework_name
-        self._paas_config = read_paas_config()
+        requires: dict[str, RelationMeta] = self.framework.meta.requires
+        relation_interfaces = {
+            endpoint: meta.interface_name for endpoint, meta in requires.items()
+        }
+        self._paas_config = read_paas_config(relation_interfaces=relation_interfaces)
+        self._paas_config.validate_relations(relation_interfaces)
         config_options: ConfigOptions = self._paas_config.config
         if config_options.options:  # pylint: disable=no-member
             options = config_metadata(pathlib.Path(self.charm_dir))["options"]
@@ -131,7 +134,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._peers = Peers(charm=self)
         self._database_requirers = make_database_requirers(self, self.app.name)
 
-        requires: dict[str, RelationMeta] = self.framework.meta.requires
         self._rabbitmq = self._init_rabbitmq(requires)
         self._tracing = self._init_tracing(requires)
         self._openfga = self._init_openfga(requires)
@@ -147,7 +149,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             port=self._workload_config.port,
             strip_prefix=True,
         )
-        self._validate_paas_config_relations(requires)
         self._oauth = self._init_oauth(requires)
 
         if self._paas_config.framework_logging_format != LoggingFormat.NONE:
@@ -300,26 +301,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
         return openfga
 
-    def _validate_paas_config_relations(self, requires: dict[str, RelationMeta]) -> None:
-        """Validate that paas-config.yaml relation settings target supported endpoints.
-
-        Args:
-            requires: relation requires dictionary from metadata
-
-        Raises:
-            PaasConfigError: If an endpoint is unknown or doesn't use the oauth interface.
-        """
-        for endpoint in self._paas_config.relations:  # pylint: disable=not-an-iterable
-            if endpoint not in requires:
-                raise PaasConfigError(
-                    f"{CONFIG_FILE_NAME}: relations references unknown endpoint {endpoint!r}"
-                )
-            if requires[endpoint].interface_name != "oauth":
-                raise PaasConfigError(
-                    f"{CONFIG_FILE_NAME}: relations.{endpoint} is not supported: only endpoints "
-                    "using the 'oauth' interface accept settings"
-                )
-
     def _init_oauth(self, requires: dict[str, RelationMeta]) -> "PaaSOAuthRequirer | None":
         """Initialize the OAuth relation if its required.
 
@@ -334,12 +315,16 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         if len(oauth_integrations) != 1:
             return None
         endpoint_name = oauth_integrations[0][0]
+        oauth_config = (
+            self._paas_config.get_relation_config(endpoint_name, OAuthRelationConfig)
+            or OAuthRelationConfig()
+        )
         _oauth = PaaSOAuthRequirer(
             charm=self,
             base_url=self._base_url,
             relation_name=endpoint_name,
             charm_config=self.config,
-            oauth_config=self._paas_config.relations.get(endpoint_name, OAuthRelationConfig()),
+            oauth_config=oauth_config,
         )
         self.framework.observe(_oauth.on.oauth_info_changed, self._reconcile_without_migrations)
         self.framework.observe(_oauth.on.oauth_info_removed, self._reconcile_without_migrations)

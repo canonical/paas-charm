@@ -978,12 +978,19 @@ def modify_paas_config_fixture():
     """Build a modified PaasConfig from a framework's real configuration file."""
 
     def _modify(framework: str, port: int, metrics_port: int, metrics_path: str) -> PaasConfig:
-        paas_config_path = PROJECT_ROOT / f"examples/{framework}/charm/paas-config.yaml"
-        config = yaml.safe_load(paas_config_path.read_text())
+        charm_dir = PROJECT_ROOT / f"examples/{framework}/charm"
+        charmcraft = yaml.safe_load((charm_dir / "charmcraft.yaml").read_text(encoding="utf-8"))
+        relation_interfaces = {
+            endpoint: meta["interface"]
+            for endpoint, meta in charmcraft.get("requires", {}).items()
+        }
+        config = yaml.safe_load((charm_dir / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
         config["port"] = port
         config["metrics-port"] = metrics_port
         config["metrics-path"] = metrics_path
-        return PaasConfig.model_validate(config)
+        return PaasConfig.model_validate(
+            config, context={"relation_interfaces": relation_interfaces}
+        )
 
     return _modify
 

@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* refactor: Generalize `paas-config.yaml` `relations` validation to dispatch per-endpoint
+  settings to `RelationConfig` subclasses by Juju interface name via
+  `RELATION_CONFIG_BY_INTERFACE`, and add `PaasConfig.get_relation_config` for typed lookups.
+
 ## 2.0.0b3 - 2026-11-25
 
 * breaking: Move the static OAuth `<endpoint>-redirect-path` and `<endpoint>-scopes` charm

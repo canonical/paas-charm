@@ -263,7 +263,6 @@ def context_factory_fixture(
         nonlocal context_count
         context_count += 1
         root = CHARM_ROOTS[charm_type]
-        resolved_paas_config = paas_config if paas_config is not None else read_paas_config(root)
         charmcraft = yaml.safe_load((root / "charmcraft.yaml").read_text(encoding="utf-8"))
         for option, settings in (config_options or {}).items():
             if settings is None:
@@ -274,6 +273,15 @@ def context_factory_fixture(
             _add_oauth_metadata(charmcraft)
         if no_database_metadata:
             charmcraft["requires"].pop("postgresql")
+        relation_interfaces = {
+            endpoint: meta["interface"]
+            for endpoint, meta in charmcraft.get("requires", {}).items()
+        }
+        resolved_paas_config = (
+            paas_config
+            if paas_config is not None
+            else read_paas_config(root, relation_interfaces=relation_interfaces)
+        )
         context_root = tmp_path / "contexts" / f"{root.parent.name}-{context_count}"
         context_root.mkdir(parents=True)
         (context_root / "charmcraft.yaml").write_text(yaml.safe_dump(charmcraft), encoding="utf-8")

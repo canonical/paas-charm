@@ -15,6 +15,7 @@ from pydantic import (
     ConfigDict,
     Field,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -257,7 +258,23 @@ class ConfigOptions(BaseModel):
                 )
 
 
-class OAuthRelationConfig(BaseModel):
+class RelationConfig(BaseModel):
+    """Base class for static per-endpoint relation settings in paas-config.yaml.
+
+    Subclasses define the schema for a specific Juju relation interface and are
+    registered in :data:`RELATION_CONFIG_BY_INTERFACE`.
+
+    Attributes:
+        model_config: Pydantic model configuration.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
+
+
+RelationConfigT = typing.TypeVar("RelationConfigT", bound=RelationConfig)
+
+
+class OAuthRelationConfig(RelationConfig):
     """Static settings that the charm sends to an OAuth provider.
 
     Attributes:
@@ -294,6 +311,42 @@ class OAuthRelationConfig(BaseModel):
         return scopes
 
 
+RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {
+    "oauth": OAuthRelationConfig,
+}
+
+
+def _resolve_relation_config_cls(
+    endpoint: str,
+    relation_interfaces: typing.Mapping[str, str | None],
+) -> type[RelationConfig]:
+    """Return the :class:`RelationConfig` subclass for a declared relation endpoint.
+
+    Args:
+        endpoint: Relation endpoint name.
+        relation_interfaces: Mapping of declared endpoint names to Juju interface names.
+
+    Returns:
+        The :class:`RelationConfig` subclass registered for the endpoint's interface.
+
+    Raises:
+        PaasConfigError: If the endpoint is unknown or its interface does not accept settings.
+    """
+    if endpoint not in relation_interfaces:
+        raise PaasConfigError(
+            f"{CONFIG_FILE_NAME}: relations references unknown endpoint {endpoint!r}"
+        )
+    interface = relation_interfaces[endpoint]
+    config_cls = RELATION_CONFIG_BY_INTERFACE.get(interface) if interface is not None else None
+    if config_cls is None:
+        supported = ", ".join(repr(name) for name in sorted(RELATION_CONFIG_BY_INTERFACE))
+        raise PaasConfigError(
+            f"{CONFIG_FILE_NAME}: relations.{endpoint} is not supported: interface "
+            f"{interface!r} does not accept settings (supported: {supported})"
+        )
+    return config_cls
+
+
 class PaasConfig(BaseModel):
     """Configuration from paas-config.yaml file.
 
@@ -314,7 +367,7 @@ class PaasConfig(BaseModel):
         default=None, description="Prometheus configuration"
     )
     config: ConfigOptions = Field(default_factory=ConfigOptions)
-    relations: dict[str, OAuthRelationConfig] = Field(
+    relations: dict[str, RelationConfig] = Field(
         default_factory=dict,
         description="Static settings sent to related applications, keyed by endpoint name.",
     )
@@ -342,6 +395,64 @@ class PaasConfig(BaseModel):
         description="HTTP resource path on which the application serves metrics.",
     )
 
+    @field_validator("relations", mode="before")
+    @classmethod
+    def _validate_relations(cls, value: object, info: ValidationInfo) -> object:
+        """Dispatch and validate each relation entry by its Juju interface name.
+
+        Uses ``relation_interfaces`` from the Pydantic validation context to pick the
+        concrete :class:`RelationConfig` subclass from :data:`RELATION_CONFIG_BY_INTERFACE`.
+        Pre-constructed :class:`RelationConfig` instances are accepted directly when no
+        context is provided.
+
+        Args:
+            value: Raw ``relations`` mapping from YAML or Python callers.
+            info: Pydantic validation info carrying optional ``relation_interfaces`` context.
+
+        Returns:
+            Validated mapping of endpoint name to concrete :class:`RelationConfig` instance.
+
+        Raises:
+            PaasConfigError: If a relation entry cannot be resolved or fails schema validation.
+        """
+        if not isinstance(value, dict) or not value:
+            return value
+
+        interfaces: typing.Mapping[str, str | None] | None = (
+            info.context.get("relation_interfaces") if isinstance(info.context, dict) else None
+        )
+        validated: dict[str, RelationConfig] = {}
+        for endpoint, raw in value.items():
+            if not isinstance(endpoint, str):
+                raise PaasConfigError(
+                    f"{CONFIG_FILE_NAME}: relation endpoint name must be a string, got {endpoint!r}"
+                )
+            if interfaces is None:
+                if isinstance(raw, RelationConfig):
+                    validated[endpoint] = raw
+                    continue
+                raise PaasConfigError(
+                    f"{CONFIG_FILE_NAME}: relation_interfaces context is required to validate "
+                    f"relations.{endpoint}"
+                )
+            config_cls = _resolve_relation_config_cls(endpoint, interfaces)
+            if isinstance(raw, RelationConfig):
+                if not isinstance(raw, config_cls):
+                    raise PaasConfigError(
+                        f"{CONFIG_FILE_NAME}: relations.{endpoint} expected {config_cls.__name__} "
+                        f"for interface {interfaces[endpoint]!r}, got {type(raw).__name__}"
+                    )
+                validated[endpoint] = raw
+                continue
+            try:
+                validated[endpoint] = config_cls.model_validate(raw)
+            except ValidationError as exc:
+                details = build_validation_error_message(exc, prefix=f"relations.{endpoint}.")
+                error_msg = f"Invalid {CONFIG_FILE_NAME}: {details.short}"
+                logger.error("%s: %s", error_msg, details.long)
+                raise PaasConfigError(error_msg) from exc
+        return validated
+
     @field_validator("framework_logging_format", mode="before")
     @classmethod
     def _coerce_none_to_logging_format_none(cls, v: object) -> object:
@@ -355,6 +466,50 @@ class PaasConfig(BaseModel):
             ``LoggingFormat.NONE`` if *v* is ``None``, otherwise *v* unchanged.
         """
         return LoggingFormat.NONE if v is None else v
+
+    def get_relation_config(
+        self, endpoint: str, config_type: type[RelationConfigT]
+    ) -> RelationConfigT | None:
+        """Return the typed configuration for a relation endpoint, if present.
+
+        Args:
+            endpoint: Relation endpoint name.
+            config_type: Expected :class:`RelationConfig` subclass.
+
+        Returns:
+            The endpoint's configuration instance, or ``None`` if the endpoint is not configured.
+
+        Raises:
+            TypeError: If the endpoint is configured with a different :class:`RelationConfig` type.
+        """
+        config = self.relations.get(endpoint)  # pylint: disable=no-member
+        if config is None:
+            return None
+        if not isinstance(config, config_type):
+            raise TypeError(
+                f"relations.{endpoint} is {type(config).__name__}, "
+                f"expected {config_type.__name__}"
+            )
+        return config
+
+    def validate_relations(self, relation_interfaces: typing.Mapping[str, str | None]) -> None:
+        """Validate configured relation settings against declared charm relation metadata.
+
+        Args:
+            relation_interfaces: Mapping of declared relation endpoint names to Juju interfaces.
+
+        Raises:
+            PaasConfigError: If an endpoint is unknown, its interface does not accept settings,
+                or its configuration model does not match the interface.
+        """
+        for endpoint, relation_config in self.relations.items():  # pylint: disable=no-member
+            expected_cls = _resolve_relation_config_cls(endpoint, relation_interfaces)
+            if not isinstance(relation_config, expected_cls):
+                raise PaasConfigError(
+                    f"{CONFIG_FILE_NAME}: relations.{endpoint} expected {expected_cls.__name__} "
+                    f"for interface {relation_interfaces[endpoint]!r}, "
+                    f"got {type(relation_config).__name__}"
+                )
 
     def application_port(self, *, default_port: int) -> int:
         """Return the configured application port or the framework default.
@@ -384,11 +539,18 @@ class PaasConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
-def read_paas_config(charm_root: pathlib.Path | None = None) -> PaasConfig:
+def read_paas_config(
+    charm_root: pathlib.Path | None = None,
+    *,
+    relation_interfaces: typing.Mapping[str, str | None] | None = None,
+) -> PaasConfig:
     """Read and validate the paas-config.yaml file.
 
     Args:
         charm_root: Path to the charm root directory. If None, uses current directory.
+        relation_interfaces: Optional mapping of declared relation endpoint names to their
+            Juju interface names. Required when ``paas-config.yaml`` defines a ``relations``
+            section.
 
     Returns:
         PaasConfig object. Returns empty PaasConfig() if file doesn't exist or is empty.
@@ -418,8 +580,11 @@ def read_paas_config(charm_root: pathlib.Path | None = None) -> PaasConfig:
         logger.error(error_msg)
         raise PaasConfigError(error_msg) from exc
 
+    context = (
+        {"relation_interfaces": relation_interfaces} if relation_interfaces is not None else None
+    )
     try:
-        return PaasConfig(**config_data)
+        return PaasConfig.model_validate(config_data, context=context)
     except ValidationError as exc:
         error_details = build_validation_error_message(exc)
         error_msg = f"Invalid {CONFIG_FILE_NAME}: {error_details.short}"
