@@ -114,7 +114,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         relation_interfaces = {
             endpoint: meta.interface_name for endpoint, meta in requires.items()
         }
-        self._paas_config = read_paas_config(relation_interfaces=relation_interfaces)
+        self._paas_config = read_paas_config(relation_interfaces)
         config_options: ConfigOptions = self._paas_config.config
         if config_options.options:  # pylint: disable=no-member
             options = config_metadata(pathlib.Path(self.charm_dir))["options"]

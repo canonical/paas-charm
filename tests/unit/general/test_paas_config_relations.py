@@ -47,12 +47,12 @@ class TestRelationConfigDispatch:
             encoding="utf-8",
         )
         config = read_paas_config(
-            tmp_path,
-            relation_interfaces={
+            {
                 "user-oauth": "oauth",
                 "admin-oauth": "oauth",
                 "opensearch": "opensearch_client",
             },
+            tmp_path,
         )
         assert config.get_relation_config("user-oauth", OAuthRelationConfig) == (
             OAuthRelationConfig(redirect_path="/user/cb")
@@ -75,10 +75,7 @@ class TestRelationConfigDispatch:
             encoding="utf-8",
         )
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(
-                tmp_path,
-                relation_interfaces={"opensearch": "opensearch_client"},
-            )
+            read_paas_config({"opensearch": "opensearch_client"}, tmp_path)
         assert "relations.opensearch.extra-user-roles" in str(exc_info.value)
 
     def test_omitted_optional_relation_allowed(self, tmp_path, monkeypatch):
@@ -91,20 +88,16 @@ class TestRelationConfigDispatch:
             encoding="utf-8",
         )
         config = read_paas_config(
+            {"oidc": "oauth", "opensearch": "opensearch_client"},
             tmp_path,
-            relation_interfaces={"oidc": "oauth", "opensearch": "opensearch_client"},
         )
         assert config.get_relation_config("oidc", OAuthRelationConfig) == OAuthRelationConfig()
         assert config.get_relation_config("opensearch", _DummyOpenSearchRelationConfig) is None
 
-    def test_raw_relations_without_context_rejected(self, tmp_path):
+    def test_raw_relations_without_context_rejected(self):
         """Reject raw relation mappings when relation_interfaces context is omitted."""
-        (tmp_path / CONFIG_FILE_NAME).write_text(
-            yaml.safe_dump({"relations": {"oidc": {}}}),
-            encoding="utf-8",
-        )
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(tmp_path)
+            PaasConfig.model_validate({"relations": {"oidc": {}}})
         assert "relations.oidc" in str(exc_info.value)
 
     @pytest.mark.parametrize(
@@ -127,7 +120,7 @@ class TestRelationConfigDispatch:
             encoding="utf-8",
         )
         with pytest.raises(PaasConfigError, match=diagnostic):
-            read_paas_config(tmp_path, relation_interfaces={"db": "postgresql_client"})
+            read_paas_config({"db": "postgresql_client"}, tmp_path)
 
     def test_get_relation_config_type_mismatch(self):
         """Raise TypeError when requesting a relation with the wrong config type."""

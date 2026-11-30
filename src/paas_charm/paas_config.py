@@ -521,17 +521,15 @@ class PaasConfig(BaseModel):
 
 
 def read_paas_config(
+    relation_interfaces: typing.Mapping[str, str | None],
     charm_root: pathlib.Path | None = None,
-    *,
-    relation_interfaces: typing.Mapping[str, str | None] | None = None,
 ) -> PaasConfig:
     """Read and validate the paas-config.yaml file.
 
     Args:
+        relation_interfaces: Mapping of declared relation endpoint names to their
+            Juju interface names.
         charm_root: Path to the charm root directory. If None, uses current directory.
-        relation_interfaces: Optional mapping of declared relation endpoint names to their
-            Juju interface names. Required when ``paas-config.yaml`` defines a ``relations``
-            section.
 
     Returns:
         PaasConfig object. Returns empty PaasConfig() if file doesn't exist or is empty.
@@ -561,11 +559,10 @@ def read_paas_config(
         logger.error(error_msg)
         raise PaasConfigError(error_msg) from exc
 
-    context = (
-        {"relation_interfaces": relation_interfaces} if relation_interfaces is not None else None
-    )
     try:
-        return PaasConfig.model_validate(config_data, context=context)
+        return PaasConfig.model_validate(
+            config_data, context={"relation_interfaces": relation_interfaces}
+        )
     except ValidationError as exc:
         error_details = build_validation_error_message(exc)
         error_msg = f"Invalid {CONFIG_FILE_NAME}: {error_details.short}"

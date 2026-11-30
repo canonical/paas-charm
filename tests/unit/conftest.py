@@ -283,18 +283,17 @@ def context_factory_fixture(
         }
 
         def _read_paas_config(
+            relation_interfaces,
             _charm_root=None,
-            *,
-            relation_interfaces=None,
         ) -> PaasConfig:
             if paas_config is not None:
-                if relation_interfaces is not None and paas_config.relations:
+                if paas_config.relations:
                     PaasConfig.model_validate(
                         {"relations": paas_config.relations},
                         context={"relation_interfaces": relation_interfaces},
                     )
                 return paas_config
-            return read_paas_config(root, relation_interfaces=relation_interfaces)
+            return read_paas_config(relation_interfaces, root)
 
         stack.enter_context(
             unittest_mock.patch(
