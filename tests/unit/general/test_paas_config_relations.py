@@ -13,6 +13,7 @@ from paas_charm.exceptions import PaasConfigError
 from paas_charm.paas_config import (
     CONFIG_FILE_NAME,
     RELATION_CONFIG_BY_INTERFACE,
+    IngressRelationConfig,
     OAuthRelationConfig,
     PaasConfig,
     RelationConfig,
@@ -138,3 +139,71 @@ class TestRelationConfigDispatch:
                 {"relations": {"opensearch": OAuthRelationConfig()}},
                 context={"relation_interfaces": {"opensearch": "opensearch_client"}},
             )
+
+
+class TestIngressRelationConfig:
+    """Tests for ingress relation settings in paas-config.yaml."""
+
+    def test_defaults(self, tmp_path):
+        """Default to no port override and strip-prefix enabled."""
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump({"relations": {"ingress": {}}}),
+            encoding="utf-8",
+        )
+        config = read_paas_config({"ingress": "ingress"}, tmp_path)
+        assert config.get_relation_config("ingress", IngressRelationConfig) == (
+            IngressRelationConfig(port=None, strip_prefix=True)
+        )
+
+    def test_valid_multiple_ingresses(self, tmp_path):
+        """Parse port and strip-prefix settings for multiple ingress endpoints."""
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump(
+                {
+                    "relations": {
+                        "ingress": {"port": 8000, "strip-prefix": True},
+                        "metrics-ingress": {"port": 9102, "strip-prefix": False},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        config = read_paas_config(
+            {"ingress": "ingress", "metrics-ingress": "ingress"},
+            tmp_path,
+        )
+        assert config.get_relation_config("ingress", IngressRelationConfig) == (
+            IngressRelationConfig(port=8000, strip_prefix=True)
+        )
+        assert config.get_relation_config("metrics-ingress", IngressRelationConfig) == (
+            IngressRelationConfig(port=9102, strip_prefix=False)
+        )
+
+    @pytest.mark.parametrize(
+        "settings, diagnostic",
+        [
+            pytest.param({"port": 0}, "greater than 0", id="port-zero"),
+            pytest.param({"port": 65536}, "less than or equal to 65535", id="port-too-high"),
+            pytest.param({"port": "8080"}, "valid integer", id="port-string"),
+            pytest.param({"port": True}, "valid integer", id="port-bool"),
+            pytest.param({"strip-prefix": "true"}, "valid boolean", id="strip-prefix-string"),
+            pytest.param({"redirect-https": True}, "Extra inputs", id="unsupported-redirect"),
+            pytest.param({"scheme": "https"}, "Extra inputs", id="unsupported-scheme"),
+            pytest.param(
+                {"healthcheck-params": {"path": "/health"}},
+                "Extra inputs",
+                id="unsupported-healthcheck",
+            ),
+            pytest.param({"redirect-path": "/cb"}, "Extra inputs", id="oauth-key-on-ingress"),
+        ],
+    )
+    def test_invalid(self, tmp_path, settings, diagnostic):
+        """Reject invalid or unsupported ingress settings."""
+        (tmp_path / CONFIG_FILE_NAME).write_text(
+            yaml.safe_dump({"relations": {"metrics-ingress": settings}}),
+            encoding="utf-8",
+        )
+        with pytest.raises(PaasConfigError) as exc_info:
+            read_paas_config({"metrics-ingress": "ingress"}, tmp_path)
+        assert "relations.metrics-ingress" in str(exc_info.value)
+        assert diagnostic in str(exc_info.value.__cause__)

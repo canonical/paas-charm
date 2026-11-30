@@ -255,6 +255,7 @@ def context_factory_fixture(
         *,
         paas_config: PaasConfig | None = None,
         config_options: dict | None = None,
+        requires: dict | None = None,
         additional_oauth: bool = False,
         no_database_metadata: bool = False,
         unit_id: int = 0,
@@ -269,6 +270,11 @@ def context_factory_fixture(
                 charmcraft["config"]["options"].pop(option)
             else:
                 charmcraft["config"]["options"][option] = settings
+        for endpoint, settings in (requires or {}).items():
+            if settings is None:
+                charmcraft["requires"].pop(endpoint, None)
+            else:
+                charmcraft["requires"][endpoint] = settings
         if additional_oauth:
             _add_oauth_metadata(charmcraft)
         if no_database_metadata:

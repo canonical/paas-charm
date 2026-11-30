@@ -311,7 +311,24 @@ class OAuthRelationConfig(RelationConfig):
         return scopes
 
 
+class IngressRelationConfig(RelationConfig):
+    """Static settings that the charm sends to an ingress provider.
+
+    Attributes:
+        port: Optional override for the port exposed by this ingress relation. Defaults to the
+            workload application port.
+        strip_prefix: Whether the ingress provider should strip the path prefix before forwarding
+            requests to the workload.
+        model_config: Pydantic model configuration.
+    """
+
+    port: int | None = Field(default=None, gt=0, le=65535)
+    strip_prefix: bool = Field(default=True, alias="strip-prefix")
+    model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
+
+
 RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {
+    "ingress": IngressRelationConfig,
     "oauth": OAuthRelationConfig,
 }
 

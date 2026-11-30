@@ -37,6 +37,7 @@ from paas_charm.observability import Observability
 from paas_charm.paas_config import (
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
     ConfigOptions,
+    IngressRelationConfig,
     LoggingFormat,
     OAuthRelationConfig,
     read_paas_config,
@@ -143,11 +144,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             state_dir=self._state_dir,
         )
 
-        self._ingress = IngressPerAppRequirer(
-            self,
-            port=self._workload_config.port,
-            strip_prefix=True,
-        )
+        self._ingresses, self._ingress_ports = self._init_ingresses(requires)
+        self._ingress: IngressPerAppRequirer | None = self._ingresses.get("ingress")
         self._oauth = self._init_oauth(requires)
 
         if self._paas_config.framework_logging_format != LoggingFormat.NONE:
@@ -199,8 +197,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 self.on[database_requirer.relation_name].relation_broken,
                 self._reconcile_without_migrations,
             )
-        self.framework.observe(self._ingress.on.ready, self._reconcile_without_migrations)
-        self.framework.observe(self._ingress.on.revoked, self._reconcile_without_migrations)
         self.framework.observe(
             self.on[self._workload_config.container_name].pebble_ready,
             self._reconcile_without_migrations,
@@ -299,6 +295,42 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 openfga.on.openfga_store_created, self._reconcile_without_migrations
             )
         return openfga
+
+    def _init_ingresses(
+        self, requires: dict[str, RelationMeta]
+    ) -> tuple[dict[str, IngressPerAppRequirer], dict[str, int]]:
+        """Initialize all declared ingress relations.
+
+        Args:
+            requires: relation requires dictionary from metadata
+
+        Returns:
+            A tuple of ``(ingresses, ingress_ports)`` mapping each declared ingress
+            endpoint name to its ``IngressPerAppRequirer`` and resolved port.
+        """
+        ingresses: dict[str, IngressPerAppRequirer] = {}
+        ingress_ports: dict[str, int] = {}
+        for endpoint_name, _ in get_endpoints_by_interface_name(requires, "ingress"):
+            ingress_config = (
+                self._paas_config.get_relation_config(endpoint_name, IngressRelationConfig)
+                or IngressRelationConfig()
+            )
+            port = (
+                ingress_config.port
+                if ingress_config.port is not None
+                else self._workload_config.port
+            )
+            requirer = IngressPerAppRequirer(
+                self,
+                relation_name=endpoint_name,
+                port=port,
+                strip_prefix=ingress_config.strip_prefix,
+            )
+            self.framework.observe(requirer.on.ready, self._reconcile_without_migrations)
+            self.framework.observe(requirer.on.revoked, self._reconcile_without_migrations)
+            ingresses[endpoint_name] = requirer
+            ingress_ports[endpoint_name] = port
+        return ingresses, ingress_ports
 
     def _init_oauth(self, requires: dict[str, RelationMeta]) -> "PaaSOAuthRequirer | None":
         """Initialize the OAuth relation if its required.
@@ -515,7 +547,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 self.update_app_and_unit_status(ops.BlockedStatus(msg))
                 return False
 
-            if not self._ingress.is_ready():
+            if not (self._ingress and self._ingress.is_ready()):
                 logger.warning(msg := "Ingress relation is required for OIDC to work correctly!")
                 self.update_app_and_unit_status(ops.BlockedStatus(msg))
                 return False
@@ -673,8 +705,10 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
-        self._ingress.provide_ingress_requirements(port=self._workload_config.port)
-        self.unit.set_ports(ops.Port(protocol="tcp", port=self._workload_config.port))
+        for endpoint, ingress in self._ingresses.items():
+            ingress.provide_ingress_requirements(port=self._ingress_ports[endpoint])
+        ports = {self._workload_config.port, *self._ingress_ports.values()}
+        self.unit.set_ports(*(ops.Port(protocol="tcp", port=port) for port in sorted(ports)))
 
         self.update_app_and_unit_status(ops.ActiveStatus())
 
@@ -733,7 +767,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         This URL will be the ingress URL if there is one, otherwise it will
         point to the K8S service.
         """
-        if self._ingress.url:
+        if self._ingress and self._ingress.url:
             return self._ingress.url
         return f"http://{self.app.name}.{self.model.name}:{self._workload_config.port}"
 
@@ -746,7 +780,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         # relation data to become stale, resulting in ingress failures.
         # As a workaround, force refresh the ingress relation data
         # (especially the ip field) on every update status.
-        self._ingress._publish_auto_data()
+        for ingress in self._ingresses.values():
+            ingress._publish_auto_data()
 
     def _reconcile_with_migrations(self, _: DatabaseRequiresEvent) -> None:
         """Handle an event that requires re-running migrations."""
