@@ -17,6 +17,7 @@ from paas_charm.exceptions import (
 )
 from paas_charm.paas_config import CONFIG_FILE_NAME, OpenSearchConfig, read_paas_config
 from paas_charm.relations import CustomRelation, OnChange
+from paas_charm.utils import build_validation_error_message
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +147,9 @@ class OpenSearchRelation(CustomRelation):
             ) from exc
         try:
             return PaaSOpenSearchRelationData.model_validate(databag)
-        except ValidationError:
+        except ValidationError as exc:
+            error_messages = build_validation_error_message(exc, underscore_to_dash=True)
+            logger.info("OpenSearch relation data is not ready: %s", error_messages.long)
             return None
 
     @staticmethod
