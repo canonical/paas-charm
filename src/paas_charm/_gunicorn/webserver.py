@@ -116,6 +116,8 @@ class GunicornWebserver:  # pylint: disable=too-few-public-methods
         webserver_config: WebserverConfig,
         workload_config: WorkloadConfig,
         container: ops.Container,
+        *,
+        tracing_enabled: bool = False,
     ):
         """Initialize a new instance of the GunicornWebserver class.
 
@@ -123,10 +125,12 @@ class GunicornWebserver:  # pylint: disable=too-few-public-methods
             webserver_config: the Gunicorn webserver configuration.
             workload_config: The state of the workload that the GunicornWebserver belongs to.
             container: The WSGI application container in this charm unit.
+            tracing_enabled: Whether tracing should be enabled in the Gunicorn config.
         """
         self._webserver_config = webserver_config
         self._workload_config = workload_config
         self._container = container
+        self._tracing_enabled = tracing_enabled
         self._reload_signal = signal.SIGHUP
 
     @property
@@ -159,7 +163,7 @@ class GunicornWebserver:  # pylint: disable=too-few-public-methods
             access_log="-",
             error_log="-",
             statsd_host=str(STATSD_HOST),
-            enable_tracing=self._workload_config.tracing_enabled,
+            enable_tracing=self._tracing_enabled,
             enable_json_logging=self._workload_config.logging_format == LoggingFormat.JSON,
             config_entries=config_entries,
         )

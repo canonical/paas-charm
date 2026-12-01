@@ -17,7 +17,6 @@ def create_workload_config(
     unit_name: str,
     state_dir: pathlib.Path,
     paas_config: PaasConfig | None = None,
-    tracing_enabled: bool = False,
 ) -> WorkloadConfig:
     """Create an WorkloadConfig for Gunicorn.
 
@@ -26,7 +25,6 @@ def create_workload_config(
         unit_name: name of the app unit.
         state_dir: state folder directory.
         paas_config: PaasConfig instance. Uses the schema defaults when omitted.
-        tracing_enabled: if True, tracing is enabled.
 
     Returns:
        new WorkloadConfig
@@ -52,6 +50,5 @@ def create_workload_config(
         metrics_path=metrics_path,
         metrics_port=metrics_port,
         unit_name=unit_name,
-        tracing_enabled=tracing_enabled,
         logging_format=paas_config.framework_logging_format,
     )
