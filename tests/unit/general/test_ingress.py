@@ -102,47 +102,6 @@ def test_secondary_ingress_does_not_drive_base_url_or_oauth(context_factory, fla
     )
 
 
-def test_charm_without_primary_ingress_endpoint(context_factory, flask_base_state):
-    """Charms with only custom-named ingress endpoints still reconcile and fall back for BASE_URL."""
-    paas_config = PaasConfig(
-        relations={"metrics-ingress": IngressRelationConfig(port=9102, strip_prefix=False)}
-    )
-    context = context_factory(
-        FlaskCharm,
-        paas_config=paas_config,
-        requires={"ingress": None},
-    )
-    metrics = _ingress_relation("metrics-ingress", "https://metrics.example.com/")
-    flask_base_state["relations"].append(metrics)
-
-    out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
-
-    assert out.unit_status == testing.ActiveStatus()
-    assert out.opened_ports == {testing.TCPPort(8000), testing.TCPPort(9102)}
-    metrics_data = out.get_relation(metrics.id).local_app_data
-    assert json.loads(metrics_data["port"]) == 9102
-    assert json.loads(metrics_data.get("strip-prefix", "false")) is False
-    env = out.get_container("app").plan.services["flask"].environment
-    assert env["FLASK_BASE_URL"] == f"http://{context.app_name}.{out.model.name}:8000"
-
-
-def test_charm_without_any_ingress_endpoints(context_factory, flask_base_state):
-    """Charms declaring no ingress endpoints reconcile without errors."""
-    context = context_factory(
-        FlaskCharm,
-        paas_config=PaasConfig(),
-        requires={"ingress": None, "metrics-ingress": None},
-    )
-
-    out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
-
-    assert out.unit_status == testing.ActiveStatus()
-    assert out.opened_ports == {testing.TCPPort(8000)}
-
-    updated = context.run(context.on.update_status(), out)
-    assert updated.unit_status == testing.ActiveStatus()
-
-
 def test_update_status_refreshes_all_ingress_relations(context_factory, flask_base_state):
     """update-status refreshes auto data on every declared ingress relation."""
     paas_config = PaasConfig(

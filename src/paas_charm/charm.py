@@ -145,7 +145,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         )
 
         self._ingresses, self._ingress_ports = self._init_ingresses(requires)
-        self._ingress: IngressPerAppRequirer | None = self._ingresses.get("ingress")
+        self._ingress: IngressPerAppRequirer = self._ingresses["ingress"]
         self._oauth = self._init_oauth(requires)
 
         if self._paas_config.framework_logging_format != LoggingFormat.NONE:
@@ -547,7 +547,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 self.update_app_and_unit_status(ops.BlockedStatus(msg))
                 return False
 
-            if not (self._ingress and self._ingress.is_ready()):
+            if not self._ingress.is_ready():
                 logger.warning(msg := "Ingress relation is required for OIDC to work correctly!")
                 self.update_app_and_unit_status(ops.BlockedStatus(msg))
                 return False
@@ -767,7 +767,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         This URL will be the ingress URL if there is one, otherwise it will
         point to the K8S service.
         """
-        if self._ingress and self._ingress.url:
+        if self._ingress.url:
             return self._ingress.url
         return f"http://{self.app.name}.{self.model.name}:{self._workload_config.port}"
 
