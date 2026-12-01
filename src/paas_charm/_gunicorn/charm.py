@@ -13,6 +13,7 @@ from paas_charm._gunicorn.wsgi_app import WsgiApp
 from paas_charm.app import App, WorkloadConfig
 from paas_charm.charm import PaasCharm
 from paas_charm.exceptions import CharmConfigInvalidError
+from paas_charm.tracing import TracingRelation
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +28,24 @@ class GunicornBase(PaasCharm):
             framework_name=self._framework_name,
             unit_name=self.unit.name,
             state_dir=self._state_dir,
-            tracing_enabled=bool(self._tracing and self._tracing.is_ready()),
             paas_config=self._paas_config,
         )
+
+    def _is_tracing_enabled(self) -> bool:
+        """Return whether the built-in tracing relation is ready.
+
+        Returns:
+            True if the built-in tracing relation is ready.
+        """
+        tracing_relation = next(
+            (
+                relation
+                for relation in self._custom_relations
+                if isinstance(relation, TracingRelation)
+            ),
+            None,
+        )
+        return bool(tracing_relation and tracing_relation.is_ready())
 
     def create_webserver_config(self) -> WebserverConfig:
         """Validate worker_class and create a WebserverConfig instance from the charm config.
@@ -85,6 +101,7 @@ class GunicornBase(PaasCharm):
             webserver_config=self.create_webserver_config(),
             workload_config=self._workload_config,
             container=self.unit.get_container(self._workload_config.container_name),
+            tracing_enabled=self._is_tracing_enabled(),
         )
 
         return WsgiApp(
