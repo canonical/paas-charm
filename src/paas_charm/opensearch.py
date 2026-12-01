@@ -70,7 +70,6 @@ class OpenSearchRelation(CustomRelation):
             raise InvalidRelationInterfaceError(
                 "Built-in OpenSearch relation interface is not 'opensearch_client'"
             )
-        requires: dict[str, RelationMeta] = self.framework.meta.requires
         relation_interfaces = {
             endpoint: meta.interface_name for endpoint, meta in requires.items()
         }
