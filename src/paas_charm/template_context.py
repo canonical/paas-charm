@@ -31,7 +31,7 @@ from paas_charm.relations import CustomRelation
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.smtp import SmtpRelation
-from paas_charm.tracing import PaaSTracingRelationData
+from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
 from paas_charm.utils import get_endpoints_by_interface_name
 from paas_charm.valkey import ValkeyRelation
 
@@ -43,7 +43,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     requires: Mapping[str, RelationMeta],
     peers: Mapping[str, RelationMeta],
     has_rabbitmq: bool,
-    has_tracing: bool,
     has_openfga: bool,
     has_http_proxy: bool,
     has_oauth: bool,
@@ -56,7 +55,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         requires: Declared requires relations from charm metadata.
         peers: Declared peer relations from charm metadata.
         has_rabbitmq: Whether the built-in RabbitMQ requirer is bound.
-        has_tracing: Whether the built-in tracing requirer is bound.
         has_openfga: Whether the built-in OpenFGA requirer is bound.
         has_http_proxy: Whether the built-in http-proxy requirer is bound.
         has_oauth: Whether the built-in OAuth requirer is bound.
@@ -72,8 +70,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         result["rabbitmq"] = set(PaaSRabbitMQRelationData.model_fields) | {
             f.name for f in fields(RabbitURLFields)
         }
-    if has_tracing:
-        result["tracing"] = set(PaaSTracingRelationData.model_fields)
     if has_openfga:
         result["openfga"] = set(OpenfgaProviderAppData.model_fields)
     if has_http_proxy:
@@ -92,6 +88,7 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         S3Relation: set(PaaSS3RelationData.model_fields),
         SamlRelation: set(PaaSSAMLRelationData.model_fields),
         SmtpRelation: set(SmtpRelationData.model_fields),
+        TracingRelation: set(PaaSTracingRelationData.model_fields),
     }
     for relation in builtin_relations:
         result[relation.relation_name] = next(
@@ -176,12 +173,8 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
             **env_templates.model_fields(integrations.rabbitmq),
             **rabbit_fields(integrations.rabbitmq),
         }
-    for endpoint, model in (
-        ("tracing", integrations.tracing),
-        ("openfga", integrations.openfga),
-    ):
-        if model:
-            relations[endpoint] = env_templates.model_fields(model)
+    if integrations.openfga:
+        relations["openfga"] = env_templates.model_fields(integrations.openfga)
     if proxy := integrations.http_proxy:
         relations["http-proxy"] = asdict(proxy)
     for endpoint, key, value in (
@@ -197,6 +190,8 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
             "redirect_path": oauth_config.redirect_path,
         }
     for relation in charm_state.template_relations:
-        if isinstance(relation, (S3Relation, SamlRelation, SmtpRelation, ValkeyRelation)):
+        if isinstance(
+            relation, (S3Relation, SamlRelation, SmtpRelation, TracingRelation, ValkeyRelation)
+        ):
             relations[relation.relation_name] = relation.template_fields()
     return relations

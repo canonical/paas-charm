@@ -7,7 +7,6 @@ import collections
 import json
 import logging
 import pathlib
-import urllib.parse
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

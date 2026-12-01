@@ -34,7 +34,7 @@ from paas_charm.rabbitmq import PaaSRabbitMQRelationData
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.springboot.charm import SpringBootApp, SpringValkeyRelation
-from paas_charm.tracing import PaaSTracingRelationData
+from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
 from paas_charm.valkey import ValkeyRelation
 from tests.unit.flask.constants import SMTP_RELATION_DATA_EXAMPLE
 
@@ -240,7 +240,7 @@ def test_paas_config_invalid(tmp_path, env, diagnostic):
     """Reject invalid names and malformed templates when reading paas-config.yaml."""
     (tmp_path / CONFIG_FILE_NAME).write_text(yaml.safe_dump({"env": env}), encoding="utf-8")
     with pytest.raises(PaasConfigError) as exc_info:
-        read_paas_config(tmp_path)
+        read_paas_config({}, tmp_path)
     assert diagnostic in str(exc_info.value.__cause__)
 
 
@@ -385,7 +385,7 @@ def test_ingress_and_peers_templates(context_factory, flask_base_state):
 
 def test_charm_environment(context_factory, charm_root, django_base_state):
     """Render templates over relation, app and config values into the workload environment."""
-    paas_config = read_paas_config(charm_root(DjangoCharm)).model_copy(
+    paas_config = read_paas_config({"oidc": "oauth"}, charm_root(DjangoCharm)).model_copy(
         update={
             "env": {
                 "DATABASE_URL": (
@@ -432,8 +432,10 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     """A built-in endpoint name alone does not bind a template schema."""
     context = context_factory(
         FlaskCharm,
-        relation_interfaces={"tracing": "another_interface"},
-        paas_config=PaasConfig(env={"TRACE": "{{ relations.tracing.endpoint | default('off') }}"}),
+        relation_interfaces={"openfga": "another_interface"},
+        paas_config=PaasConfig(
+            env={"FGA_STORE": "{{ relations.openfga.store_id | default('off') }}"}
+        ),
     )
     with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
         context.run(context.on.config_changed(), testing.State(**flask_base_state))
@@ -540,6 +542,11 @@ def test_template_namespaces(tmp_path):
     s3 = MagicMock(spec=S3Relation, relation_name="s3")
     s3.template_fields.return_value = {"bucket": "b"}
     s3.gen_environment.return_value = {}
+    tracing = MagicMock(spec=TracingRelation, relation_name="tracing")
+    tracing.template_fields.return_value = env_templates.model_fields(
+        PaaSTracingRelationData(endpoint="http://tempo:4318", service_name="svc")
+    )
+    tracing.gen_environment.return_value = {}
     state = CharmState(
         framework="test",
         is_secret_key_ready=True,
@@ -555,7 +562,6 @@ def test_template_namespaces(tmp_path):
                 password="part/rest",
                 hostnames=["mq2"],
             ),
-            tracing=PaaSTracingRelationData(endpoint="http://tempo:4318", service_name="svc"),
             oauth=PaaSOAuthRelationData(
                 client_id="id",
                 client_secret="secret",
@@ -570,7 +576,7 @@ def test_template_namespaces(tmp_path):
                 user_name_attribute="sub",
             ),
         ),
-        template_relations=[s3],
+        template_relations=[s3, tracing],
         oauth_config=OAuthRelationConfig(redirect_path="/auth/callback"),
         env_templates={
             "MQ": "{{ relations.rabbitmq.connect_string }} {{ relations.rabbitmq.hostname }}",
