@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from Jinja expressions over `relations`, `config` and `app`, with `default('text')`
   fallbacks. Built-in relation fields are checked at startup.
   RabbitMQ and Valkey URLs encode reserved characters in credentials.
+* refactor: Move the tracing relation to the custom relations framework. A built-in `tracing`
+  endpoint declared with an interface other than `tracing` now raises
+  `InvalidRelationInterfaceError`.
 
 ## 2.0.0b3 - 2026-11-25
 
