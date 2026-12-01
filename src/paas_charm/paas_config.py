@@ -377,7 +377,6 @@ class PaasConfig(BaseModel):
         metrics_port: Optional override for the port on which the application serves metrics.
         metrics_path: Optional override for the path on which the application serves metrics.
         config: Settings for existing charm configuration options.
-        opensearch: Settings for the built-in opensearch relation.
         relations: Static settings sent to related applications, keyed by endpoint name.
     """
 
