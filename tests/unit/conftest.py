@@ -263,7 +263,6 @@ def context_factory_fixture(
         nonlocal context_count
         context_count += 1
         root = CHARM_ROOTS[charm_type]
-        resolved_paas_config = paas_config if paas_config is not None else read_paas_config(root)
         charmcraft = yaml.safe_load((root / "charmcraft.yaml").read_text(encoding="utf-8"))
         for option, settings in (config_options or {}).items():
             if settings is None:
@@ -282,10 +281,24 @@ def context_factory_fixture(
             "config": charmcraft.pop("config", {}),
             "meta": charmcraft,
         }
+
+        def _read_paas_config(
+            relation_interfaces,
+            _charm_root=None,
+        ) -> PaasConfig:
+            if paas_config is not None:
+                if paas_config.relations:
+                    PaasConfig.model_validate(
+                        {"relations": paas_config.relations},
+                        context={"relation_interfaces": relation_interfaces},
+                    )
+                return paas_config
+            return read_paas_config(relation_interfaces, root)
+
         stack.enter_context(
             unittest_mock.patch(
                 "paas_charm.charm.read_paas_config",
-                return_value=resolved_paas_config,
+                side_effect=_read_paas_config,
             )
         )
         return stack.enter_context(

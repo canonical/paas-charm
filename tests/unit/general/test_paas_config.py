@@ -257,7 +257,7 @@ class TestReadPaasConfig:
 
     def test_missing_file_returns_empty_config(self, tmp_path):
         """Test that missing config file returns empty PaasConfig."""
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config == PaasConfig()
         assert config.prometheus is None
 
@@ -268,7 +268,7 @@ class TestReadPaasConfig:
         with config_path.open("w", encoding="utf-8") as f:
             yaml.dump(config_data, f)
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config.prometheus is not None
         prometheus = typing.cast(PrometheusConfig, config.prometheus)
         assert prometheus.scrape_configs == []
@@ -278,7 +278,7 @@ class TestReadPaasConfig:
         config_path = tmp_path / CONFIG_FILE_NAME
         config_path.touch()
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config == PaasConfig()
         assert config.prometheus is None
 
@@ -288,7 +288,7 @@ class TestReadPaasConfig:
         with config_path.open("w", encoding="utf-8") as f:
             f.write("   \n\n   \n")
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config == PaasConfig()
         assert config.prometheus is None
 
@@ -299,7 +299,7 @@ class TestReadPaasConfig:
             f.write("version: 1\n  invalid: yaml: content")
 
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(tmp_path)
+            read_paas_config({}, tmp_path)
         assert "Invalid YAML" in str(exc_info.value)
 
     def test_invalid_schema_raises_error(self, tmp_path):
@@ -310,7 +310,7 @@ class TestReadPaasConfig:
             yaml.dump(config_data, f)
 
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(tmp_path)
+            read_paas_config({}, tmp_path)
         assert "Invalid" in str(exc_info.value)
 
     @pytest.mark.parametrize(
@@ -334,7 +334,7 @@ class TestReadPaasConfig:
         """Preserve exact option names and secret content keys in schema diagnostics."""
         (tmp_path / CONFIG_FILE_NAME).write_text(content)
         with pytest.raises(PaasConfigError) as exc:
-            read_paas_config(tmp_path)
+            read_paas_config({}, tmp_path)
         assert expected_path in str(exc.value)
         assert expected_path in caplog.text
         assert incorrect_name not in str(exc.value)
@@ -347,7 +347,7 @@ class TestReadPaasConfig:
 
         try:
             with pytest.raises(PaasConfigError) as exc_info:
-                read_paas_config(tmp_path)
+                read_paas_config({}, tmp_path)
             assert "Failed to read" in str(exc_info.value)
         finally:
             config_path.chmod(0o644)
@@ -362,7 +362,7 @@ class TestReadPaasConfig:
                 yaml.dump(config_data, f)
 
             with patch("pathlib.Path.cwd", return_value=tmp_path):
-                config = read_paas_config()
+                config = read_paas_config({})
                 assert config.prometheus is not None
 
     def test_config_with_all_fields(self, tmp_path):
@@ -384,7 +384,7 @@ class TestReadPaasConfig:
         with config_path.open("w", encoding="utf-8") as f:
             yaml.dump(config_data, f)
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config.prometheus is not None
         assert config.metrics_port == 9090
         assert config.metrics_path == "/custom-metrics"
@@ -397,7 +397,7 @@ class TestReadPaasConfig:
             encoding="utf-8",
         )
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
 
         assert config.model_fields_set == {"port", "metrics_port", "metrics_path"}
         assert config.port == 9090
@@ -978,12 +978,19 @@ def modify_paas_config_fixture():
     """Build a modified PaasConfig from a framework's real configuration file."""
 
     def _modify(framework: str, port: int, metrics_port: int, metrics_path: str) -> PaasConfig:
-        paas_config_path = PROJECT_ROOT / f"examples/{framework}/charm/paas-config.yaml"
-        config = yaml.safe_load(paas_config_path.read_text())
+        charm_dir = PROJECT_ROOT / f"examples/{framework}/charm"
+        charmcraft = yaml.safe_load((charm_dir / "charmcraft.yaml").read_text(encoding="utf-8"))
+        relation_interfaces = {
+            endpoint: meta["interface"]
+            for endpoint, meta in charmcraft.get("requires", {}).items()
+        }
+        config = yaml.safe_load((charm_dir / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
         config["port"] = port
         config["metrics-port"] = metrics_port
         config["metrics-path"] = metrics_path
-        return PaasConfig.model_validate(config)
+        return PaasConfig.model_validate(
+            config, context={"relation_interfaces": relation_interfaces}
+        )
 
     return _modify
 
