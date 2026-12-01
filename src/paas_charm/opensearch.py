@@ -7,7 +7,6 @@ import logging
 
 import ops
 from charms.data_platform_libs.v0.data_interfaces import OpenSearchRequires
-from ops.charm import RelationMeta
 from pydantic import BaseModel, Field, ValidationError
 
 from paas_charm.exceptions import (
