@@ -13,7 +13,7 @@ from ops import testing
 
 from examples.springboot.charm.src.charm import SpringBootCharm
 from paas_charm.exceptions import PaasConfigError
-from paas_charm.opensearch import PaaSOpenSearchRelationData
+from paas_charm.opensearch import OPENSEARCH_INDEX_PLACEHOLDER, PaaSOpenSearchRelationData
 from paas_charm.springboot.charm import (
     SpringOpenSearchRelation,
     SpringSmtpRelation,
@@ -534,7 +534,7 @@ def test_opensearch_integration_requests_paas_config_settings(
     """
     arrange: add a new opensearch relation to the base state of the leader unit.
     act: run the relation-created event.
-    assert: the charm requests the index and the roles set in paas-config.yaml, and no entity.
+    assert: the charm requests the placeholder index and the roles set in paas-config.yaml, and no entity.
     """
     relation = testing.Relation(endpoint="opensearch", interface="opensearch_client")
     base_state["relations"].append(relation)
@@ -543,7 +543,7 @@ def test_opensearch_integration_requests_paas_config_settings(
     out = springboot_context.run(springboot_context.on.relation_created(relation), state)
 
     local_app_data = out.get_relation(relation.id).local_app_data
-    assert local_app_data["index"] == "spring-boot-k8s"
+    assert local_app_data["index"] == f"spring-boot-k8s_{OPENSEARCH_INDEX_PLACEHOLDER}"
     assert local_app_data["extra-user-roles"] == "admin"
     assert "entity-type" not in local_app_data
 
@@ -713,23 +713,19 @@ def test_opensearch_integration_without_paas_config_section(
     "opensearch_settings, invalid_setting",
     [
         pytest.param(
-            {"index": "", "extra-user-roles": "admin"}, "opensearch.index", id="empty index"
-        ),
-        pytest.param(
-            {"index": "spring-boot-k8s", "extra-user-roles": "default"},
-            "opensearch.extra-user-roles",
+            {"extra-user-roles": "default"},
+            "relations.opensearch.extra-user-roles",
             id="non admin role",
         ),
-        pytest.param({"extra-user-roles": "admin"}, "opensearch.index", id="no index"),
-        pytest.param({"index": "spring-boot-k8s"}, "opensearch.extra-user-roles", id="no role"),
+        pytest.param({}, "relations.opensearch.extra-user-roles", id="no role"),
         pytest.param(
-            {"index": "spring-boot-k8s", "extra_user_roles": "admin"},
-            "opensearch.extra_user_roles",
-            id="extra_user_roles instead of extra-user-roles",
+            {"extra-user-roles": "admin", "index": "spring-boot-k8s"},
+            "relations.opensearch.index",
+            id="index is not accepted",
         ),
         pytest.param(
-            {"index": "spring-boot-k8s", "extra-user-roles": "admin", "entity-type": "USER"},
-            "opensearch.entity-type",
+            {"extra-user-roles": "admin", "entity-type": "USER"},
+            "relations.opensearch.entity-type",
             id="unsupported setting",
         ),
     ],
@@ -746,7 +742,8 @@ def test_opensearch_integration_with_invalid_paas_config_settings(
     assert: the charm fails to initialize with a PaasConfigError naming the invalid setting.
     """
     context = context_factory(
-        SpringBootCharm, paas_config_yaml=yaml.safe_dump({"opensearch": opensearch_settings})
+        SpringBootCharm,
+        paas_config_yaml=yaml.safe_dump({"relations": {"opensearch": opensearch_settings}}),
     )
 
     with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:

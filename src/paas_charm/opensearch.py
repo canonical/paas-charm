@@ -7,6 +7,7 @@ import logging
 
 import ops
 from charms.data_platform_libs.v0.data_interfaces import OpenSearchRequires
+from ops.charm import RelationMeta
 from pydantic import BaseModel, Field, ValidationError
 
 from paas_charm.exceptions import (
@@ -14,12 +15,13 @@ from paas_charm.exceptions import (
     PaasConfigError,
     RelationDataError,
 )
-from paas_charm.paas_config import CONFIG_FILE_NAME, read_paas_config
+from paas_charm.paas_config import CONFIG_FILE_NAME, OpenSearchConfig, read_paas_config
 from paas_charm.relations import CustomRelation, OnChange
 
 logger = logging.getLogger(__name__)
 
 OPENSEARCH_RELATION_NAME = "opensearch"
+OPENSEARCH_INDEX_PLACEHOLDER = "placeholder"
 
 
 class PaaSOpenSearchRelationData(BaseModel):
@@ -67,7 +69,13 @@ class OpenSearchRelation(CustomRelation):
             raise InvalidRelationInterfaceError(
                 "Built-in OpenSearch relation interface is not 'opensearch_client'"
             )
-        config = read_paas_config().opensearch
+        requires: dict[str, RelationMeta] = self.framework.meta.requires
+        relation_interfaces = {
+            endpoint: meta.interface_name for endpoint, meta in requires.items()
+        }
+        config = read_paas_config(relation_interfaces).get_relation_config(
+            OPENSEARCH_RELATION_NAME, OpenSearchConfig
+        )
         if config is None:
             raise PaasConfigError(
                 f"{CONFIG_FILE_NAME} has no opensearch section, which the "
@@ -77,7 +85,7 @@ class OpenSearchRelation(CustomRelation):
         self._requirer = OpenSearchRequires(
             self.charm,
             OPENSEARCH_RELATION_NAME,
-            config.index,
+            f"{self.context.app_name}_{OPENSEARCH_INDEX_PLACEHOLDER}",
             extra_user_roles=config.extra_user_roles,
         )
         self._framework_observe(self._requirer.on.index_created, on_change, True)

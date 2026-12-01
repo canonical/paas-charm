@@ -19,7 +19,7 @@ from paas_charm.opensearch import (
     OpenSearchRelation,
     PaaSOpenSearchRelationData,
 )
-from paas_charm.paas_config import PaasConfig
+from paas_charm.paas_config import OpenSearchConfig, PaasConfig
 
 RELATION_ID = 1
 ENDPOINTS = "10.1.1.1:9200,10.1.1.2:9200"
@@ -163,6 +163,7 @@ def _make_relation(requirer=None, charm=None):
     """
     relation = OpenSearchRelation.__new__(OpenSearchRelation)
     relation._charm = charm or MagicMock()
+    relation.framework = relation._charm.framework
     relation._context = MagicMock()
     relation._required = False
     relation._requirer = requirer
@@ -175,7 +176,9 @@ def test_successful_setup(monkeypatch):
     act: when setup is called.
     assert: None is returned and _requirer is set.
     """
-    paas_config = PaasConfig(opensearch={"index": "test-index", "extra-user-roles": "admin"})
+    paas_config = PaasConfig(
+        relations={OPENSEARCH_RELATION_NAME: OpenSearchConfig(extra_user_roles="admin")}
+    )
     monkeypatch.setattr(
         "paas_charm.opensearch.read_paas_config", MagicMock(return_value=paas_config)
     )

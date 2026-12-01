@@ -53,7 +53,8 @@ def test_hyphenated_endpoint_config_environment():
 
 def _oauth_paas_config(root) -> PaasConfig:
     """Return the example paas-config.yaml with custom OAuth settings for the oidc endpoint."""
-    return read_paas_config({"oidc": "oauth"}, root).model_copy(
+    interfaces = {"oidc": "oauth", "opensearch": "opensearch_client"}
+    return read_paas_config(interfaces, root).model_copy(
         update={
             "relations": {
                 "oidc": OAuthRelationConfig(
@@ -1072,7 +1073,9 @@ class TestOAuthRelationConfig:
         self, request, context_factory, charm_root, base_state, charm, framework, prefix
     ):
         """Update the running workload's redirect and scope settings when OAuth becomes ready."""
-        paas_config = read_paas_config({"oidc": "oauth"}, charm_root(charm)).model_copy(
+        paas_config = read_paas_config(
+            {"oidc": "oauth", "opensearch": "opensearch_client"}, charm_root(charm)
+        ).model_copy(
             update={
                 "relations": {
                     "oidc": OAuthRelationConfig(redirect_path="/auth", scopes=["openid", "x"])

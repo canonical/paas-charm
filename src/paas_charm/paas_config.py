@@ -258,30 +258,6 @@ class ConfigOptions(BaseModel):
                 )
 
 
-class OpenSearchConfig(BaseModel):
-    """Settings for the built-in opensearch relation.
-
-    Attributes:
-        index: Index that the relation requests.
-        extra_user_roles: Roles that the relation requests. Only ``admin`` is accepted.
-        model_config: Pydantic model configuration.
-    """
-
-    index: str = Field(
-        min_length=1,
-        description=(
-            "Name of the index that the relation requests. It's a placeholder for now, because "
-            "the admin role grants access to every index."
-        ),
-    )
-    extra_user_roles: typing.Literal["admin"] = Field(
-        alias="extra-user-roles",
-        description="Extra user roles that the relation requests. Only 'admin' is accepted.",
-    )
-
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-
 class RelationConfig(BaseModel):
     """Base class for static per-endpoint relation settings in paas-config.yaml.
 
@@ -335,8 +311,25 @@ class OAuthRelationConfig(RelationConfig):
         return scopes
 
 
+class OpenSearchConfig(RelationConfig):
+    """Settings for the built-in opensearch relation.
+
+    Attributes:
+        extra_user_roles: Roles that the relation requests. Only ``admin`` is accepted.
+        model_config: Pydantic model configuration.
+    """
+
+    extra_user_roles: typing.Literal["admin"] = Field(
+        alias="extra-user-roles",
+        description="Extra user roles that the relation requests. Only 'admin' is accepted.",
+    )
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {
     "oauth": OAuthRelationConfig,
+    "opensearch_client": OpenSearchConfig,
 }
 
 
@@ -392,7 +385,6 @@ class PaasConfig(BaseModel):
         default=None, description="Prometheus configuration"
     )
     config: ConfigOptions = Field(default_factory=ConfigOptions)
-    opensearch: OpenSearchConfig | None = None
     relations: dict[str, RelationConfig] = Field(
         default_factory=dict,
         description="Static settings sent to related applications, keyed by endpoint name.",

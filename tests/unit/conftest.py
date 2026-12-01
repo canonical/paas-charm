@@ -4,7 +4,6 @@
 """Global fixtures and utilities for unit tests."""
 
 import copy
-import functools
 import io
 import json
 import typing
@@ -241,33 +240,6 @@ def _add_oauth_metadata(charmcraft: dict) -> None:
     )
 
 
-def _resolve_paas_config(
-    root: Path, charmcraft: dict[str, typing.Any], paas_config: PaasConfig | None
-) -> PaasConfig:
-    """Return the configuration that the charm reads from paas-config.yaml.
-
-    Without ``paas_config``, it's the example charm's paas-config.yaml. Otherwise, it's
-    ``paas_config``, with one addition: if the charm declares the opensearch relation and
-    ``paas_config`` has no opensearch section, the example's section is added. The charm can't
-    start without that section, so this saves every test that passes its own ``paas_config``
-    from adding it. To test a missing or invalid section, use ``paas_config_yaml`` or
-    ``no_paas_config_file`` instead.
-
-    Args:
-        root: The root directory of the charm.
-        charmcraft: The content of charmcraft.yaml, including the charm metadata.
-        paas_config: The configuration chosen by the test, if any.
-
-    Returns:
-        The configuration that the charm and its relations read.
-    """
-    if paas_config is None:
-        return read_paas_config(root)
-    if paas_config.opensearch is None and "opensearch" in charmcraft.get("requires", {}):
-        return paas_config.model_copy(update={"opensearch": read_paas_config(root).opensearch})
-    return paas_config
-
-
 @pytest.fixture(name="context_factory")
 def context_factory_fixture(
     request: pytest.FixtureRequest,
@@ -322,44 +294,49 @@ def context_factory_fixture(
         context_root = tmp_path / "contexts" / f"{root.parent.name}-{context_count}"
         context_root.mkdir(parents=True)
         (context_root / "charmcraft.yaml").write_text(yaml.safe_dump(charmcraft), encoding="utf-8")
-        read_patch: dict[str, object]
-        if paas_config_yaml is None and not no_paas_config_file:
-            read_patch = {"return_value": _resolve_paas_config(root, charmcraft, paas_config)}
-        else:
-            if paas_config_yaml is not None:
-                (context_root / CONFIG_FILE_NAME).write_text(paas_config_yaml, encoding="utf-8")
-            read_patch = {"side_effect": functools.partial(read_paas_config, context_root)}
+        if paas_config_yaml is not None:
+            (context_root / CONFIG_FILE_NAME).write_text(paas_config_yaml, encoding="utf-8")
+        declared_interfaces = {
+            name: relation.get("interface")
+            for name, relation in charmcraft.get("requires", {}).items()
+        }
+        read_root = context_root if paas_config_yaml is not None or no_paas_config_file else root
         context_kwargs: dict[str, object] = {
             "actions": charmcraft.pop("actions", {}),
             "config": charmcraft.pop("config", {}),
             "meta": charmcraft,
         }
+
+        def _read_paas_config(relation_interfaces=None, _charm_root=None) -> PaasConfig:
+            interfaces = (
+                declared_interfaces if relation_interfaces is None else relation_interfaces
+            )
+            if paas_config is None:
+                return read_paas_config(interfaces, read_root)
+            if paas_config.relations:
+                PaasConfig.model_validate(
+                    {"relations": paas_config.relations},
+                    context={"relation_interfaces": interfaces},
+                )
+            if "opensearch" in declared_interfaces and "opensearch" not in paas_config.relations:
+                example_opensearch = read_paas_config(interfaces, root).relations.get("opensearch")
+                if example_opensearch is not None:
+                    return paas_config.model_copy(
+                        update={
+                            "relations": {
+                                **paas_config.relations,
+                                "opensearch": example_opensearch,
+                            }
+                        }
+                    )
+            return paas_config
+
         # The opensearch relation reads paas-config.yaml again, after the charm.
         for target in (
             "paas_charm.charm.read_paas_config",
             "paas_charm.opensearch.read_paas_config",
         ):
-            stack.enter_context(unittest_mock.patch(target, **read_patch))
-
-        def _read_paas_config(
-            relation_interfaces,
-            _charm_root=None,
-        ) -> PaasConfig:
-            if paas_config is not None:
-                if paas_config.relations:
-                    PaasConfig.model_validate(
-                        {"relations": paas_config.relations},
-                        context={"relation_interfaces": relation_interfaces},
-                    )
-                return paas_config
-            return read_paas_config(relation_interfaces, root)
-
-        stack.enter_context(
-            unittest_mock.patch(
-                "paas_charm.charm.read_paas_config",
-                side_effect=_read_paas_config,
-            )
-        )
+            stack.enter_context(unittest_mock.patch(target, side_effect=_read_paas_config))
         return stack.enter_context(
             testing.Context(
                 charm_type,
