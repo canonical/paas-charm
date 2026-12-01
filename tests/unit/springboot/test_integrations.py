@@ -17,6 +17,7 @@ from paas_charm.opensearch import PaaSOpenSearchRelationData
 from paas_charm.springboot.charm import (
     SpringOpenSearchRelation,
     SpringSmtpRelation,
+    SpringTracingRelation,
     SpringValkeyRelation,
 )
 
@@ -71,11 +72,16 @@ def test_integration_mappers_without_relation_data() -> None:
     """
     arrange: no SMTP, Valkey or OpenSearch relation data.
     act: generate the Spring Boot integration environment variables.
-    assert: no environment variables are generated.
+    assert: SMTP and Valkey return empty dicts, and Tracing disables all OTEL exporters.
     """
     assert not SpringSmtpRelation._generate_smtp_env()
     assert not SpringValkeyRelation._generate_valkey_env()
     assert not SpringOpenSearchRelation._generate_opensearch_env(None)
+    assert SpringTracingRelation._generate_tracing_env() == {
+        "OTEL_METRICS_EXPORTER": "none",
+        "OTEL_LOGS_EXPORTER": "none",
+        "OTEL_TRACES_EXPORTER": "none",
+    }
 
 
 def test_valkey_environment_with_credentials() -> None:

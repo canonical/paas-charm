@@ -340,6 +340,26 @@ def context_factory_fixture(
             "paas_charm.opensearch.read_paas_config",
         ):
             stack.enter_context(unittest_mock.patch(target, **read_patch))
+
+        def _read_paas_config(
+            relation_interfaces,
+            _charm_root=None,
+        ) -> PaasConfig:
+            if paas_config is not None:
+                if paas_config.relations:
+                    PaasConfig.model_validate(
+                        {"relations": paas_config.relations},
+                        context={"relation_interfaces": relation_interfaces},
+                    )
+                return paas_config
+            return read_paas_config(relation_interfaces, root)
+
+        stack.enter_context(
+            unittest_mock.patch(
+                "paas_charm.charm.read_paas_config",
+                side_effect=_read_paas_config,
+            )
+        )
         return stack.enter_context(
             testing.Context(
                 charm_type,

@@ -22,8 +22,10 @@ from paas_charm.springboot.charm import (
     SpringS3Relation,
     SpringSamlRelation,
     SpringSmtpRelation,
+    SpringTracingRelation,
     SpringValkeyRelation,
 )
+from paas_charm.tracing import TracingRelation
 from paas_charm.valkey import ValkeyRelation
 
 
@@ -172,6 +174,7 @@ def test_builtin_relations():
         SpringSamlRelation,
         SpringOpenSearchRelation,
         SpringSmtpRelation,
+        SpringTracingRelation,
     ]
     assert PaasCharm.builtin_relations == [
         ValkeyRelation,
@@ -179,6 +182,7 @@ def test_builtin_relations():
         SamlRelation,
         SmtpRelation,
         OpenSearchRelation,
+        TracingRelation,
     ]
 
 
