@@ -35,9 +35,24 @@ public class OpenSearchController {
         this.index = index;
     }
 
+    private void ensureIndexExists() throws IOException {
+        if (client.indices().exists(request -> request.index(index)).value()) {
+            return;
+        }
+        try {
+            client.indices().create(request -> request.index(index));
+        } catch (OpenSearchException e) {
+            if (e.status() != HttpStatus.BAD_REQUEST.value()
+                    || !client.indices().exists(request -> request.index(index)).value()) {
+                throw e;
+            }
+        }
+    }
+
     @GetMapping("/status")
     public ResponseEntity<String> getStatus() {
         try {
+            ensureIndexExists();
             client.count(request -> request.index(index));
             return ResponseEntity.ok().body("SUCCESS");
         } catch (IOException | OpenSearchException e) {
