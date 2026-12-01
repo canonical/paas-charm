@@ -30,7 +30,13 @@ class TestRelationConfigDispatch:
     """Tests for interface-dispatched relation configuration validation."""
 
     def test_multiple_oauth_and_optional_other_relation(self, tmp_path, monkeypatch):
-        """Dispatch multiple endpoints across different RelationConfig subclasses."""
+        """
+        arrange: register an opensearch_client RelationConfig subclass and write a
+            paas-config.yaml with two oauth endpoints and one opensearch endpoint.
+        act: read the config with relation_interfaces mapping each endpoint to its interface.
+        assert: each endpoint is parsed into its interface-specific RelationConfig subclass and
+            missing endpoints return None.
+        """
         monkeypatch.setitem(
             RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
         )
@@ -66,7 +72,12 @@ class TestRelationConfigDispatch:
         assert config.get_relation_config("missing", OAuthRelationConfig) is None
 
     def test_empty_required_relation_does_not_fall_back_to_oauth(self, tmp_path, monkeypatch):
-        """Empty mapping for an interface with required fields fails strictly."""
+        """
+        arrange: register an opensearch_client RelationConfig with a required field and write an
+            empty mapping for the opensearch endpoint in paas-config.yaml.
+        act: read the config with opensearch mapped to opensearch_client.
+        assert: PaasConfigError is raised referencing the missing required field.
+        """
         monkeypatch.setitem(
             RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
         )
@@ -79,7 +90,12 @@ class TestRelationConfigDispatch:
         assert "relations.opensearch.extra-user-roles" in str(exc_info.value)
 
     def test_omitted_optional_relation_allowed(self, tmp_path, monkeypatch):
-        """Declared relations may be omitted from paas-config.yaml."""
+        """
+        arrange: register an opensearch_client RelationConfig and write a paas-config.yaml that
+            configures only the oidc endpoint.
+        act: read the config with both oidc and opensearch declared in relation_interfaces.
+        assert: oidc parses with defaults and the omitted opensearch relation returns None.
+        """
         monkeypatch.setitem(
             RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
         )
@@ -95,7 +111,11 @@ class TestRelationConfigDispatch:
         assert config.get_relation_config("opensearch", _DummyOpenSearchRelationConfig) is None
 
     def test_raw_relations_without_context_rejected(self):
-        """Reject raw relation mappings when relation_interfaces context is omitted."""
+        """
+        arrange: raw relation mapping input with no relation_interfaces validation context.
+        act: validate the mapping with PaasConfig.model_validate.
+        assert: PaasConfigError is raised referencing relations.oidc.
+        """
         with pytest.raises(PaasConfigError) as exc_info:
             PaasConfig.model_validate({"relations": {"oidc": {}}})
         assert "relations.oidc" in str(exc_info.value)
@@ -114,7 +134,12 @@ class TestRelationConfigDispatch:
     def test_unknown_endpoint_and_unsupported_interface_rejected_in_read(
         self, tmp_path, endpoint, diagnostic
     ):
-        """Reject unknown endpoints and unsupported interfaces during read_paas_config."""
+        """
+        arrange: write a paas-config.yaml containing an unknown endpoint or an endpoint whose
+            interface does not accept relation settings.
+        act: call read_paas_config with relation_interfaces declaring only db as postgresql_client.
+        assert: PaasConfigError is raised with the expected diagnostic message.
+        """
         (tmp_path / CONFIG_FILE_NAME).write_text(
             yaml.safe_dump({"relations": {endpoint: {}}}),
             encoding="utf-8",
@@ -123,13 +148,22 @@ class TestRelationConfigDispatch:
             read_paas_config({"db": "postgresql_client"}, tmp_path)
 
     def test_get_relation_config_type_mismatch(self):
-        """Raise TypeError when requesting a relation with the wrong config type."""
+        """
+        arrange: a PaasConfig containing an OAuthRelationConfig for the oidc endpoint.
+        act: request the oidc relation config with _DummyOpenSearchRelationConfig as expected type.
+        assert: TypeError is raised mentioning the expected config type.
+        """
         config = PaasConfig(relations={"oidc": OAuthRelationConfig()})
         with pytest.raises(TypeError, match="expected _DummyOpenSearchRelationConfig"):
             config.get_relation_config("oidc", _DummyOpenSearchRelationConfig)
 
     def test_incompatible_model_type_rejected(self, monkeypatch):
-        """Reject pre-built RelationConfig instances that do not match the endpoint interface."""
+        """
+        arrange: register an opensearch_client RelationConfig subclass.
+        act: validate a PaasConfig passing a pre-built OAuthRelationConfig for the opensearch
+            endpoint.
+        assert: PaasConfigError is raised mentioning the expected config type.
+        """
         monkeypatch.setitem(
             RELATION_CONFIG_BY_INTERFACE, "opensearch_client", _DummyOpenSearchRelationConfig
         )
