@@ -30,6 +30,7 @@ See https://github.com/openstack-charmers/charm-rabbitmq-k8s/blob/main/lib/charm
 
 import logging
 import urllib.parse
+from dataclasses import asdict
 from typing import NamedTuple
 
 from ops import CharmBase, HookEvent
@@ -38,7 +39,7 @@ from ops.model import Relation
 from pydantic import BaseModel, Field, ValidationError
 
 from paas_charm.exceptions import InvalidRelationDataError
-from paas_charm.relation_fields import url_userinfo
+from paas_charm.relation_fields import RabbitMQURLFields, url_fields, url_userinfo
 from paas_charm.utils import build_validation_error_message
 
 logger = logging.getLogger(__name__)
@@ -122,6 +123,24 @@ class PaaSRabbitMQRelationData(BaseModel):
         """
         auth = url_userinfo(self.username, self.password)
         return f"amqp://{auth}{host}:{self.port}/{urllib.parse.quote(self.vhost, safe='')}"
+
+
+def rabbitmq_fields(data: PaaSRabbitMQRelationData) -> dict[str, str]:
+    """Get RabbitMQ connection fields for both templates and workload variables.
+
+    Args:
+        data: Broker connection information.
+
+    Returns:
+        Populated URL components and virtual host.
+    """
+    fields = RabbitMQURLFields(
+        **asdict(url_fields(data.amqp_uri)), connect_strings=",".join(data.amqp_uris) or None
+    ).available()
+    fields.update(username=data.username, password=data.password)
+    if data.vhost:
+        fields["vhost"] = data.vhost
+    return fields
 
 
 class Credentials(NamedTuple):

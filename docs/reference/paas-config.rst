@@ -236,7 +236,8 @@ Environment variables are applied in this order, from lowest to highest priority
    * - 4
      - Explicit ``config.options`` mappings whose sources have values.
    * - 5
-     - ``env`` templates whose references resolve.
+     - Environment variable templates (``env``) whose referenced values are available
+       (or have defaults).
 
 The charm logs a warning when a relation replaces a configuration or framework variable,
 or when a mapping replaces an existing variable. Warnings name the destination variable
@@ -301,15 +302,18 @@ Relation fields:
        ``query``, ``fragment``, ``username``, ``password``, ``hostname``, ``port``,
        and ``name``.
    * - ``rabbitmq``
-     - ``hostname``, ``hostnames``, ``port``, ``username``, ``password``, ``vhost``,
-       ``connect_strings``, and the URL parts listed for databases except ``name``.
+     - ``hostname``, ``hostnames`` (JSON array), ``port``, ``username``, ``password``,
+       ``vhost``, ``connect_strings`` (comma-separated URLs), and the URL parts listed for
+       databases except ``name``.
    * - ``valkey``
-     - The relation data fields (such as ``mode``, ``version``, ``read_only_endpoints``,
-       and ``sentinel_endpoints``), plus the URL parts listed for databases.
+     - The relation data fields (such as ``mode``, ``version``, ``read_only_endpoints``
+       and ``sentinel_endpoints``, both comma-separated strings), plus the URL parts listed
+       for databases.
    * - OAuth endpoints
      - ``client_id``, ``client_secret``, ``issuer_url``, ``authorization_endpoint``,
-       ``token_endpoint``, ``userinfo_endpoint``, ``jwks_endpoint``, ``scopes``,
-       ``provider_name``, ``redirect_path``, ``redirect_uri``, and ``user_name_attribute``.
+       ``token_endpoint``, ``userinfo_endpoint``, ``jwks_endpoint``, ``scopes``
+       (space-separated string), ``provider_name``, ``redirect_path``, ``redirect_uri``,
+       and ``user_name_attribute``.
    * - ``tracing``
      - ``endpoint`` and ``service_name``.
    * - ``ingress``
@@ -318,21 +322,26 @@ Relation fields:
      - ``fqdns`` (comma-separated FQDNs of remote peer units; absent when no peer units exist).
    * - ``openfga``, ``s3``, ``saml``, ``smtp``, ``http-proxy``
      - The relation data fields, using their Python attribute names, for example
-       ``{{ relations.s3.access_key }}``.
+       ``{{ relations.s3.access_key }}``. Collection fields (such as ``s3.tls_ca_chain``,
+       ``s3.attributes``, ``saml.certificates``, ``saml.endpoints``, and ``smtp.recipients``)
+       render as JSON arrays.
 
-Lists and mappings render as JSON. Secret values render in plain text.
-RabbitMQ and Valkey connection URLs percent-encode credentials; their separate
+Collection fields (Python lists, tuples, and mappings) render as JSON. Secret values render
+in plain text. RabbitMQ and Valkey connection URLs percent-encode credentials; their separate
 ``username`` and ``password`` fields contain the raw values. Rendered environment values
 cannot contain NUL characters.
 
 Templates are applied after every other source, so they can replace any variable.
 When a reference without a default has no value, for example because the relation is
 absent, the variable is not set by the template and any existing variable with that name
-is kept. The charm logs the unresolved references without logging values. The original
-variables used by a template remain set.
+is kept. The charm logs the unresolved references without logging values. A template only
+sets or overrides its own destination variable; the default environment variables generated
+for relations and charm configuration remain set (for example, setting ``DATABASE_URL``
+does not remove ``POSTGRESQL_DB_CONNECT_STRING``).
 
-When the charm starts, it rejects templates with invalid syntax, unknown namespaces,
-unknown ``app`` fields, unknown configuration options, or undeclared relation endpoints.
+When the charm initializes, it validates all templates and fails the hook with
+``PaasConfigError`` if any template has invalid syntax, unknown namespaces, unknown ``app``
+fields, unknown configuration options, or undeclared relation endpoints.
 A ``secret`` option must be referenced with a content key. Built-in relation fields are
 validated even when no provider is related: a default handles missing data but does not
 hide a misspelled field. Custom relations are not exposed to ``env`` templates.

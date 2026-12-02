@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * feat: Add an `env` section to `paas-config.yaml` that builds workload environment variables
   from Jinja expressions over `relations`, `config` and `app`, with `default('text')`
   fallbacks. Built-in relation fields are checked at startup.
-  RabbitMQ and Valkey URLs encode reserved characters in credentials.
+* fix: Percent-encode reserved characters in `username` and `password` when building
+  RabbitMQ and Valkey connection URLs (`RABBITMQ_CONNECT_STRING`, `RABBITMQ_CONNECT_STRINGS`,
+  `VALKEY_DB_CONNECT_STRING`). Standalone username and password variables keep the raw values.
 * refactor: Generalize `paas-config.yaml` `relations` validation to dispatch per-endpoint
   settings to `RelationConfig` subclasses by Juju interface name.
 * refactor: Move the tracing relation to the custom relations framework. A built-in `tracing`

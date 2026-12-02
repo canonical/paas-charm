@@ -21,7 +21,8 @@ from paas_charm.paas_config import (
     OAuthRelationConfig,
     SecretEnvVarsConfig,
 )
-from paas_charm.relation_fields import database_fields, rabbit_fields
+from paas_charm.rabbitmq import rabbitmq_fields
+from paas_charm.relation_fields import database_fields
 from paas_charm.template_context import apply_env_templates
 
 logger = logging.getLogger(__name__)
@@ -140,7 +141,7 @@ def generate_rabbitmq_env(
     """
     if not relation_data:
         return {}
-    return {f"RABBITMQ_{k.upper()}": v for k, v in rabbit_fields(relation_data).items()}
+    return {f"RABBITMQ_{k.upper()}": v for k, v in rabbitmq_fields(relation_data).items()}
 
 
 # No need to create specific environment variables in most of the

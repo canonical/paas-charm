@@ -225,7 +225,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                     database_endpoints=self._database_requirers,
                     builtin_relations=self._template_relations,
                 ),
-                config_options=config_metadata(pathlib.Path(self.charm_dir))["options"],
+                config_options=(config_metadata(pathlib.Path(self.charm_dir)) or {}).get("options")
+                or {},
             )
 
     def _active_builtin_template_relations(self) -> list[CustomRelation]:

@@ -20,12 +20,11 @@ from paas_charm.databases import PaaSDatabaseRelationData
 from paas_charm.exceptions import PaasConfigError
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.paas_config import OAuthRelationConfig
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData
+from paas_charm.rabbitmq import PaaSRabbitMQRelationData, rabbitmq_fields
 from paas_charm.relation_fields import (
     DatabaseURLFields,
-    RabbitURLFields,
+    RabbitMQURLFields,
     database_fields,
-    rabbit_fields,
 )
 from paas_charm.relations import CustomRelation
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
@@ -68,7 +67,7 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     result: dict[str, set[str]] = {name: set() for name in requires}
     if has_rabbitmq:
         result["rabbitmq"] = set(PaaSRabbitMQRelationData.model_fields) | {
-            f.name for f in fields(RabbitURLFields)
+            f.name for f in fields(RabbitMQURLFields)
         }
     if has_openfga:
         result["openfga"] = set(OpenfgaProviderAppData.model_fields)
@@ -171,7 +170,7 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
     if integrations.rabbitmq:
         relations["rabbitmq"] = {
             **env_templates.model_fields(integrations.rabbitmq),
-            **rabbit_fields(integrations.rabbitmq),
+            **rabbitmq_fields(integrations.rabbitmq),
         }
     if integrations.openfga:
         relations["openfga"] = env_templates.model_fields(integrations.openfga)
