@@ -118,6 +118,8 @@ def _reference(node: nodes.Expr) -> tuple[Path, bool]:
         and not (node.kwargs or node.dyn_args or node.dyn_kwargs)
     ):
         raise ValueError("expected default('literal string') after a field lookup")
+    if "\0" in node.args[0].value:
+        raise ValueError("default value cannot contain NUL")
     return _path(node.node), False
 
 
@@ -142,9 +144,12 @@ def parse(source: str) -> tuple[Template, tuple[tuple[Path, bool], ...]]:
     for output in tree.body:
         if not isinstance(output, nodes.Output):
             raise ValueError("only Jinja output expressions are supported")
-        refs.extend(
-            _reference(node) for node in output.nodes if not isinstance(node, nodes.TemplateData)
-        )
+        for node in output.nodes:
+            if isinstance(node, nodes.TemplateData):
+                if "\0" in node.data:
+                    raise ValueError("template cannot contain NUL")
+            else:
+                refs.append(_reference(node))
     return _ENV.from_string(tree), tuple(refs)
 
 

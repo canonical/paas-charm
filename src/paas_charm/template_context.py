@@ -17,7 +17,7 @@ from ops import RelationMeta
 from paas_charm import env_templates
 from paas_charm.charm_state import CharmState
 from paas_charm.databases import PaaSDatabaseRelationData
-from paas_charm.exceptions import PaasConfigError
+from paas_charm.exceptions import CharmConfigInvalidError
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.paas_config import OAuthRelationConfig
 from paas_charm.rabbitmq import PaaSRabbitMQRelationData, rabbitmq_fields
@@ -109,7 +109,7 @@ def apply_env_templates(env: dict[str, str], charm_state: CharmState, port: int)
         port: The workload listening port.
 
     Raises:
-        PaasConfigError: If a rendered value contains a NUL character.
+        CharmConfigInvalidError: If a rendered value contains a NUL character.
     """
     if not charm_state.env_templates:
         return
@@ -124,7 +124,7 @@ def apply_env_templates(env: dict[str, str], charm_state: CharmState, port: int)
             )
             continue
         if "\0" in value:
-            raise PaasConfigError(f"paas-config.yaml: env.{name}: rendered value contains NUL")
+            raise CharmConfigInvalidError(f"environment variable {name!r} contains NUL")
         if name in env:
             logger.debug("env template overwrites environment variable %r", name)
         env[name] = value

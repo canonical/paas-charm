@@ -159,10 +159,13 @@ def test_secret_values_not_logged(context_factory, flask_base_state, caplog):
     nul_context = context_factory(
         FlaskCharm, paas_config=PaasConfig(env={"API_TOKEN": "{{ config['secret-test'].token }}"})
     )
-    with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
-        nul_context.run(nul_context.on.config_changed(), nul_state)
-    assert isinstance(exc_info.value.__cause__, PaasConfigError)
-    assert secret_value not in str(exc_info.value.__cause__)
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        nul_out = nul_context.run(nul_context.on.config_changed(), nul_state)
+    assert nul_out.unit_status == testing.BlockedStatus(
+        "environment variable 'API_TOKEN' contains NUL"
+    )
+    assert secret_value not in caplog.text
 
 
 def test_render():
@@ -443,20 +446,24 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     assert "relation does not expose template fields" in str(exc_info.value.__cause__)
 
 
-def test_rendered_nul_is_rejected(context_factory, flask_base_state):
-    """Reject invalid process environment values without including the value in the error."""
-    context = context_factory(
-        FlaskCharm,
-        paas_config=PaasConfig(
-            env={"TOKEN": r"{{ relations.tracing.endpoint | default('sensitive\x00text') }}"}
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param("sensitive\x00text", id="literal-nul"),
+        pytest.param(
+            r"{{ relations.tracing.endpoint | default('sensitive\x00text') }}", id="default-nul"
         ),
+    ],
+)
+def test_template_nul_is_rejected_at_parse_time(tmp_path, template):
+    """Reject NUL bytes in paas-config.yaml templates without leaking the literal."""
+    (tmp_path / CONFIG_FILE_NAME).write_text(
+        yaml.safe_dump({"env": {"TOKEN": template}}), encoding="utf-8"
     )
-    with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
-        context.run(context.on.config_changed(), testing.State(**flask_base_state))
-    assert isinstance(exc_info.value.__cause__, PaasConfigError)
-    assert (
-        str(exc_info.value.__cause__) == "paas-config.yaml: env.TOKEN: rendered value contains NUL"
-    )
+    with pytest.raises(PaasConfigError) as exc_info:
+        read_paas_config({}, tmp_path)
+    assert "NUL" in str(exc_info.value.__cause__)
+    assert "sensitive" not in str(exc_info.value)
 
 
 def test_absent_relations(context_factory, flask_base_state):
