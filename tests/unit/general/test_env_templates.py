@@ -7,6 +7,7 @@
 
 import enum
 import logging
+import traceback
 from unittest.mock import MagicMock
 
 import pytest
@@ -456,14 +457,16 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     ],
 )
 def test_template_nul_is_rejected_at_parse_time(tmp_path, template):
-    """Reject NUL bytes in paas-config.yaml templates without leaking the literal."""
+    """Reject NUL bytes in paas-config.yaml templates without leaking template values."""
     (tmp_path / CONFIG_FILE_NAME).write_text(
-        yaml.safe_dump({"env": {"TOKEN": template}}), encoding="utf-8"
+        yaml.safe_dump({"env": {"TOKEN": template, "OTHER": "other-secret"}}), encoding="utf-8"
     )
     with pytest.raises(PaasConfigError) as exc_info:
         read_paas_config({}, tmp_path)
+    formatted = "".join(traceback.format_exception(exc_info.value))
     assert "NUL" in str(exc_info.value.__cause__)
-    assert "sensitive" not in str(exc_info.value)
+    assert "sensitive" not in formatted
+    assert "other-secret" not in formatted
 
 
 def test_absent_relations(context_factory, flask_base_state):

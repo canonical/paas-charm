@@ -550,7 +550,7 @@ class PaasConfig(BaseModel):
         path = self.metrics_path if "metrics_path" in self.model_fields_set else default_path
         return port, path
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, hide_input_in_errors=True)
 
 
 def read_paas_config(
