@@ -309,7 +309,7 @@ Relation fields:
      - The relation data fields (such as ``mode``, ``version``, ``read_only_endpoints``
        and ``sentinel_endpoints``, both comma-separated strings), plus the URL parts listed
        for databases.
-   * - OAuth endpoints
+   * - OAuth endpoints (``<oauth-endpoint-name>``)
      - ``client_id``, ``client_secret``, ``issuer_url``, ``authorization_endpoint``,
        ``token_endpoint``, ``userinfo_endpoint``, ``jwks_endpoint``, ``scopes``
        (space-separated string), ``provider_name``, ``redirect_path``, ``redirect_uri``,
@@ -328,8 +328,9 @@ Relation fields:
 
 Collection fields (Python lists, tuples, and mappings) render as JSON. Secret values render
 in plain text. RabbitMQ and Valkey connection URLs percent-encode credentials; their separate
-``username`` and ``password`` fields contain the raw values. Rendered environment values
-cannot contain NUL characters.
+``username`` and ``password`` fields contain the raw values. Templates containing NUL
+characters fail startup validation with ``PaasConfigError``; if a runtime value (such as a
+config option or secret) introduces a NUL character, the unit enters ``BlockedStatus``.
 
 Templates are applied after every other source, so they can replace any variable.
 When a reference without a default has no value, for example because the relation is
