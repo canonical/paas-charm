@@ -25,7 +25,7 @@ from examples.go.charm.src.charm import GoCharm
 from examples.springboot.charm.src.charm import SpringBootCharm
 from paas_charm.charm import PaasCharm
 from paas_charm.database_migration import DatabaseMigrationStatus
-from paas_charm.paas_config import PaasConfig, read_paas_config
+from paas_charm.paas_config import CONFIG_FILE_NAME, PaasConfig, read_paas_config
 from tests.unit.django.constants import DEFAULT_LAYER as DJANGO_DEFAULT_LAYER
 from tests.unit.expressjs.constants import DEFAULT_LAYER as EXPRESSJS_DEFAULT_LAYER
 from tests.unit.fastapi.constants import DEFAULT_LAYER as FASTAPI_DEFAULT_LAYER
@@ -245,7 +245,19 @@ def context_factory_fixture(
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> typing.Callable[..., testing.Context]:
-    """Create lifecycle-managed Contexts rooted at their example charms."""
+    """Create lifecycle-managed Contexts rooted at their example charms.
+
+    By default, the charm reads the example charm's paas-config.yaml. A test can replace it
+    with one of these arguments:
+
+    * ``paas_config``: a ``PaasConfig`` object. Pydantic has already validated it, so it can't
+      hold invalid settings. If the charm declares the opensearch relation and the object has
+      no opensearch section, the example's section is added.
+    * ``paas_config_yaml``: the text of a paas-config.yaml file. The charm reads and validates
+      it like a real file, so use it to test invalid settings.
+    * ``no_paas_config_file``: the charm has no paas-config.yaml file, as if it was packed
+      without one.
+    """
     stack = ExitStack()
     request.addfinalizer(stack.close)
     context_count = 0
@@ -254,14 +266,21 @@ def context_factory_fixture(
         charm_type: type,
         *,
         paas_config: PaasConfig | None = None,
+        paas_config_yaml: str | None = None,
+        no_paas_config_file: bool = False,
         config_options: dict | None = None,
         requires: dict | None = None,
         additional_oauth: bool = False,
+        relation_interfaces: dict[str, str] | None = None,
         no_database_metadata: bool = False,
         unit_id: int = 0,
         juju_version: str = "3.6.14",
     ) -> testing.Context:
         nonlocal context_count
+        if sum((paas_config is not None, paas_config_yaml is not None, no_paas_config_file)) > 1:
+            raise ValueError(
+                "Pass only one of paas_config, paas_config_yaml and no_paas_config_file"
+            )
         context_count += 1
         root = CHARM_ROOTS[charm_type]
         charmcraft = yaml.safe_load((root / "charmcraft.yaml").read_text(encoding="utf-8"))
@@ -277,36 +296,56 @@ def context_factory_fixture(
                 charmcraft["requires"][endpoint] = settings
         if additional_oauth:
             _add_oauth_metadata(charmcraft)
+        for endpoint, interface in (relation_interfaces or {}).items():
+            charmcraft["requires"][endpoint]["interface"] = interface
         if no_database_metadata:
             charmcraft["requires"].pop("postgresql")
         context_root = tmp_path / "contexts" / f"{root.parent.name}-{context_count}"
         context_root.mkdir(parents=True)
         (context_root / "charmcraft.yaml").write_text(yaml.safe_dump(charmcraft), encoding="utf-8")
+        if paas_config_yaml is not None:
+            (context_root / CONFIG_FILE_NAME).write_text(paas_config_yaml, encoding="utf-8")
+        declared_interfaces = {
+            name: relation.get("interface")
+            for name, relation in charmcraft.get("requires", {}).items()
+        }
+        read_root = context_root if paas_config_yaml is not None or no_paas_config_file else root
         context_kwargs: dict[str, object] = {
             "actions": charmcraft.pop("actions", {}),
             "config": charmcraft.pop("config", {}),
             "meta": charmcraft,
         }
 
-        def _read_paas_config(
-            relation_interfaces,
-            _charm_root=None,
-        ) -> PaasConfig:
-            if paas_config is not None:
-                if paas_config.relations:
-                    PaasConfig.model_validate(
-                        {"relations": paas_config.relations},
-                        context={"relation_interfaces": relation_interfaces},
-                    )
-                return paas_config
-            return read_paas_config(relation_interfaces, root)
-
-        stack.enter_context(
-            unittest_mock.patch(
-                "paas_charm.charm.read_paas_config",
-                side_effect=_read_paas_config,
+        def _read_paas_config(relation_interfaces=None, _charm_root=None) -> PaasConfig:
+            interfaces = (
+                declared_interfaces if relation_interfaces is None else relation_interfaces
             )
-        )
+            if paas_config is None:
+                return read_paas_config(interfaces, read_root)
+            if paas_config.relations:
+                PaasConfig.model_validate(
+                    {"relations": paas_config.relations},
+                    context={"relation_interfaces": interfaces},
+                )
+            if "opensearch" in declared_interfaces and "opensearch" not in paas_config.relations:
+                example_opensearch = read_paas_config(interfaces, root).relations.get("opensearch")
+                if example_opensearch is not None:
+                    return paas_config.model_copy(
+                        update={
+                            "relations": {
+                                **paas_config.relations,
+                                "opensearch": example_opensearch,
+                            }
+                        }
+                    )
+            return paas_config
+
+        # The opensearch relation reads paas-config.yaml again, after the charm.
+        for target in (
+            "paas_charm.charm.read_paas_config",
+            "paas_charm.opensearch.read_paas_config",
+        ):
+            stack.enter_context(unittest_mock.patch(target, side_effect=_read_paas_config))
         return stack.enter_context(
             testing.Context(
                 charm_type,

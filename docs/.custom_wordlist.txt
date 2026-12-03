@@ -25,6 +25,7 @@ ExpressJS
 FastAPI
 filesystem
 FQDN
+FQDNs
 Gradle
 Gunicorn
 hostname

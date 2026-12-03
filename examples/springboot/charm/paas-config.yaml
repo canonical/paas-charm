@@ -8,3 +8,5 @@ relations:
   oidc:
     redirect-path: /login/oauth2/code/oidc
     scopes: [openid, profile, email]
+  opensearch:
+    extra-user-roles: admin

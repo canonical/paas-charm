@@ -24,11 +24,13 @@ from examples.flask.charm.src.charm import FlaskCharm
 from examples.go.charm.src.charm import GoCharm
 from examples.springboot.charm.src.charm import SpringBootCharm
 from paas_charm.exceptions import PaasConfigError
+from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.paas_config import (
     CONFIG_FILE_NAME,
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
     ConfigOptions,
     LoggingFormat,
+    OpenSearchConfig,
     PaasConfig,
     PrometheusConfig,
     ScrapeConfig,
@@ -68,6 +70,21 @@ class TestPaasConfig:
         assert len(prometheus.scrape_configs) == 1
         assert prometheus.scrape_configs[0].job_name == "test"
         assert config.port == 9090
+
+    def test_valid_config_with_opensearch(self):
+        """
+        arrange: a valid opensearch config.
+        act: PaasConfig() is called.
+        assert: config.opensearch exists with identical value.
+        """
+        config = PaasConfig.model_validate(
+            {"relations": {"opensearch": {"extra-user-roles": "admin"}}},
+            context={"relation_interfaces": {"opensearch": "opensearch_client"}},
+        )
+
+        opensearch_config = config.get_relation_config("opensearch", OpenSearchConfig)
+        assert opensearch_config is not None
+        assert opensearch_config.extra_user_roles == "admin"
 
     def test_metrics_endpoint_uses_framework_defaults_when_omitted(self):
         """Test that omitted metrics fields preserve framework defaults."""
@@ -380,12 +397,15 @@ class TestReadPaasConfig:
                     }
                 ]
             },
+            "relations": {"opensearch": {"extra-user-roles": "admin"}},
         }
         with config_path.open("w", encoding="utf-8") as f:
             yaml.dump(config_data, f)
 
-        config = read_paas_config({}, tmp_path)
+        config = read_paas_config({"opensearch": "opensearch_client"}, tmp_path)
         assert config.prometheus is not None
+        assert config.relations is not None
+        assert config.get_relation_config("opensearch", OpenSearchConfig) is not None
         assert config.metrics_port == 9090
         assert config.metrics_path == "/custom-metrics"
 
@@ -684,6 +704,47 @@ class TestPrometheusConfig:
 
         prom_config = PrometheusConfig(scrape_configs=[])
         assert prom_config.scrape_configs == []
+
+
+class TestOpenSearchConfig:
+    """Tests for OpenSearchConfig Pydantic model."""
+
+    def test_valid_config(self):
+        """
+        arrange: a valid config of opensearch relation.
+        act: when OpenSearchConfig object is built.
+        assert: it returns an OpenSearchConfig object with identical attributes.
+        """
+        config = OpenSearchConfig.model_validate({"extra-user-roles": "admin"})
+
+        assert config.extra_user_roles == "admin"
+
+    @pytest.mark.parametrize(
+        "config, error_locations",
+        [
+            pytest.param(
+                {"extra-user-roles": "default"},
+                {("extra-user-roles",)},
+                id="non admin role",
+            ),
+            pytest.param({}, {("extra-user-roles",)}, id="no role"),
+            pytest.param(
+                {"extra-user-roles": "admin", "index": "test-index"},
+                {("index",)},
+                id="index is not accepted",
+            ),
+        ],
+    )
+    def test_invalid_config(self, config, error_locations):
+        """
+        arrange: an invalid config of opensearch relation.
+        act: when OpenSearchConfig object is built.
+        assert: it raises ValidationError for the invalid keys only.
+        """
+        with pytest.raises(ValidationError) as exc_info:
+            OpenSearchConfig.model_validate(config)
+
+        assert {error["loc"] for error in exc_info.value.errors()} == error_locations
 
 
 CHARM_STATE_PAAS_CONFIG_TEST_PARAMS = [
