@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
   read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
   variables are removed or updated promptly.
+* feat: Add an `env` section to `paas-config.yaml` that builds workload environment variables
+  from Jinja expressions over `relations`, `config` and `app`, with `default('text')`
+  fallbacks. Built-in relation fields are checked at startup.
+* fix: Percent-encode reserved characters in `username` and `password` when building
+  RabbitMQ and Valkey connection URLs (`RABBITMQ_CONNECT_STRING`, `RABBITMQ_CONNECT_STRINGS`,
+  `VALKEY_DB_CONNECT_STRING`). Standalone username and password variables keep the raw values.
 * feat: Add a built-in `opensearch` relation with the `opensearch_client` interface. 
  Set the `extra-user-roles` (only `admin`) to request in an `opensearch` section of 
  `paas-config.yaml`: a charm that declares the endpoint without that 
