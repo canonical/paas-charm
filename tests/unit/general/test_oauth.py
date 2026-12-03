@@ -51,9 +51,10 @@ def test_hyphenated_endpoint_config_environment():
     assert env["APP_COMPANY_LOGIN_SCOPES"] == "openid email"
 
 
-def _oauth_paas_config(root) -> PaasConfig:
-    """Return the example paas-config.yaml with custom OAuth settings for the oidc endpoint."""
-    return read_paas_config({"oidc": "oauth"}, root).model_copy(
+def _relation_paas_config(root) -> PaasConfig:
+    """Return the example paas-config.yaml with custom relation settings."""
+    interfaces = {"oidc": "oauth", "opensearch": "opensearch_client"}
+    return read_paas_config(interfaces, root).model_copy(
         update={
             "relations": {
                 "oidc": OAuthRelationConfig(
@@ -332,7 +333,7 @@ def test_oauth_config_wrong_relation_order(
     base_state["secrets"].append(testing.Secret(id=secret_id, tracked_content={"secret": "abc"}))
 
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(oauth_relation), state)
 
     assert out.unit_status == testing.BlockedStatus(
@@ -622,7 +623,7 @@ def test_oauth_config_correct_relation_order(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
     assert out.unit_status == testing.ActiveStatus()
 
@@ -708,7 +709,7 @@ def test_oauth_config_remove_ingress_integration_should_block(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
 
     oauth_relation = testing.Relation(
@@ -794,7 +795,7 @@ def test_oauth_config_remove_oauth_integration_should_not_block(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
 
     oauth_relation = testing.Relation(
@@ -883,7 +884,7 @@ def test_blocked_when_relation_data_empty(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
     assert out.unit_status == testing.BlockedStatus("Please check OIDC_CHARM charm!")
 
@@ -973,7 +974,7 @@ def test_oauth_multiple_oauth_integrations(
     state = testing.State(**base_state)
     context = context_factory(
         charm,
-        paas_config=_oauth_paas_config(charm_root(charm)),
+        paas_config=_relation_paas_config(charm_root(charm)),
         additional_oauth=bool(additional_oauth),
     )
     out = context.run(context.on.relation_changed(ingress_relation), state)
@@ -1072,7 +1073,9 @@ class TestOAuthRelationConfig:
         self, request, context_factory, charm_root, base_state, charm, framework, prefix
     ):
         """Update the running workload's redirect and scope settings when OAuth becomes ready."""
-        paas_config = read_paas_config({"oidc": "oauth"}, charm_root(charm)).model_copy(
+        paas_config = read_paas_config(
+            {"oidc": "oauth", "opensearch": "opensearch_client"}, charm_root(charm)
+        ).model_copy(
             update={
                 "relations": {
                     "oidc": OAuthRelationConfig(redirect_path="/auth", scopes=["openid", "x"])

@@ -20,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from paas_charm import env_templates
 from paas_charm.exceptions import PaasConfigError
 from paas_charm.utils import build_validation_error_message
 
@@ -311,8 +312,25 @@ class OAuthRelationConfig(RelationConfig):
         return scopes
 
 
+class OpenSearchConfig(RelationConfig):
+    """Settings for the built-in opensearch relation.
+
+    Attributes:
+        extra_user_roles: Roles that the relation requests. Only ``admin`` is accepted.
+        model_config: Pydantic model configuration.
+    """
+
+    extra_user_roles: typing.Literal["admin"] = Field(
+        alias="extra-user-roles",
+        description="Extra user roles that the relation requests. Only 'admin' is accepted.",
+    )
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {
     "oauth": OAuthRelationConfig,
+    "opensearch_client": OpenSearchConfig,
 }
 
 
@@ -361,6 +379,8 @@ class PaasConfig(BaseModel):
         metrics_path: Optional override for the path on which the application serves metrics.
         config: Settings for existing charm configuration options.
         relations: Static settings sent to related applications, keyed by endpoint name.
+        env: Workload environment variables rendered from templates over relation data,
+            charm configuration and application settings.
     """
 
     prometheus: PrometheusConfig | None = Field(
@@ -370,6 +390,10 @@ class PaasConfig(BaseModel):
     relations: dict[str, RelationConfig] = Field(
         default_factory=dict,
         description="Static settings sent to related applications, keyed by endpoint name.",
+    )
+    env: dict[str, str] = Field(
+        default_factory=dict,
+        description="Workload environment variables rendered from Jinja templates.",
     )
     framework_logging_format: LoggingFormat = Field(
         default=LoggingFormat.NONE,
@@ -467,6 +491,32 @@ class PaasConfig(BaseModel):
         """
         return LoggingFormat.NONE if v is None else v
 
+    @field_validator("env")
+    @classmethod
+    def _validate_env(cls, env: dict[str, str]) -> dict[str, str]:
+        """Validate environment variable names and template syntax.
+
+        Args:
+            env: Environment variable names mapped to templates.
+
+        Returns:
+            The validated mapping.
+
+        Raises:
+            ValueError: If a name or template is invalid.
+        """
+        for name, template in env.items():
+            if not name or "\0" in name or "=" in name:
+                raise ValueError(
+                    f"invalid environment variable name {name!r}: "
+                    "names must be non-empty and contain neither '=' nor NUL"
+                )
+            try:
+                env_templates.parse(template)
+            except ValueError as exc:
+                raise ValueError(f"{name}: {exc}") from exc
+        return env
+
     def get_relation_config(
         self, endpoint: str, config_type: type[RelationConfigT]
     ) -> RelationConfigT | None:
@@ -517,7 +567,7 @@ class PaasConfig(BaseModel):
         path = self.metrics_path if "metrics_path" in self.model_fields_set else default_path
         return port, path
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, hide_input_in_errors=True)
 
 
 def read_paas_config(
