@@ -311,8 +311,25 @@ class OAuthRelationConfig(RelationConfig):
         return scopes
 
 
+class OpenSearchConfig(RelationConfig):
+    """Settings for the built-in opensearch relation.
+
+    Attributes:
+        extra_user_roles: Roles that the relation requests. Only ``admin`` is accepted.
+        model_config: Pydantic model configuration.
+    """
+
+    extra_user_roles: typing.Literal["admin"] = Field(
+        alias="extra-user-roles",
+        description="Extra user roles that the relation requests. Only 'admin' is accepted.",
+    )
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {
     "oauth": OAuthRelationConfig,
+    "opensearch_client": OpenSearchConfig,
 }
 
 
