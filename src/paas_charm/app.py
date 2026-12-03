@@ -7,7 +7,6 @@ import collections
 import json
 import logging
 import pathlib
-import urllib.parse
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -22,6 +21,9 @@ from paas_charm.paas_config import (
     OAuthRelationConfig,
     SecretEnvVarsConfig,
 )
+from paas_charm.rabbitmq import rabbitmq_fields
+from paas_charm.relation_fields import database_fields
+from paas_charm.template_context import apply_env_templates
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,6 @@ if TYPE_CHECKING:
     from paas_charm.databases import PaaSDatabaseRelationData
     from paas_charm.oauth import PaaSOAuthRelationData
     from paas_charm.rabbitmq import PaaSRabbitMQRelationData
-    from paas_charm.tracing import PaaSTracingRelationData
 
 WORKER_SUFFIX = "-worker"
 SCHEDULER_SUFFIX = "-scheduler"
@@ -57,7 +58,6 @@ class WorkloadConfig:  # pylint: disable=too-many-instance-attributes
         metrics_path: path to scrape for metrics.
         metrics_port: port on which the application exposes metrics.
         unit_name: Name of the unit. Needed to know if schedulers should run here.
-        tracing_enabled: True if tracing should be enabled.
         logging_format: Structured logging format to use; ``LoggingFormat.NONE`` for default.
     """
 
@@ -73,7 +73,6 @@ class WorkloadConfig:  # pylint: disable=too-many-instance-attributes
     metrics_path: str | None = "/metrics"
     metrics_port: int = 8080
     unit_name: str
-    tracing_enabled: bool = False
     logging_format: LoggingFormat = LoggingFormat.NONE
 
     def should_run_scheduler(self) -> bool:
@@ -142,47 +141,7 @@ def generate_rabbitmq_env(
     """
     if not relation_data:
         return {}
-    envvars = _url_env_vars(prefix="RABBITMQ", url=relation_data.amqp_uri)
-    parsed_url = urllib.parse.urlparse(relation_data.amqp_uri)
-    if len(parsed_url.path) > 1:
-        envvars["RABBITMQ_VHOST"] = urllib.parse.unquote(parsed_url.path.split("/")[1])
-    if relation_data.amqp_uris:
-        envvars["RABBITMQ_CONNECT_STRINGS"] = ",".join(relation_data.amqp_uris)
-    return envvars
-
-
-def generate_tempo_env(relation_data: "PaaSTracingRelationData | None" = None) -> dict[str, str]:
-    """Generate environment variable from TempoRelationData.
-
-    The tracing integration only provides a traces backend, so the signal specific
-    ``OTEL_EXPORTER_OTLP_TRACES_*`` variables are used. Signal specific endpoints are used
-    as-is by the SDKs, so the ``/v1/traces`` path is appended to the endpoint path here,
-    preserving any query string and fragment.
-
-    Args:
-        relation_data: The charm Tempo integration relation data.
-
-    Returns:
-        Default Tempo tracing environment mappings if TempoRelationData is available, empty
-        dictionary otherwise.
-    """
-    if not relation_data:
-        return {}
-    endpoint = urllib.parse.urlsplit(str(relation_data.endpoint))
-    traces_endpoint = urllib.parse.urlunsplit(
-        (
-            endpoint.scheme,
-            endpoint.netloc,
-            f"{endpoint.path.rstrip('/')}/v1/traces",
-            endpoint.query,
-            endpoint.fragment,
-        )
-    )
-    return {
-        "OTEL_SERVICE_NAME": relation_data.service_name,
-        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": traces_endpoint,
-        "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": "http/protobuf",
-    }
+    return {f"RABBITMQ_{k.upper()}": v for k, v in rabbitmq_fields(relation_data).items()}
 
 
 # No need to create specific environment variables in most of the
@@ -264,7 +223,6 @@ class App:  # pylint: disable=too-many-instance-attributes
         generate_db_env: Maps database connection information to environment variables.
         generate_openfga_env: Maps OpenFGA connection information to environment variables.
         generate_rabbitmq_env: Maps RabbitMQ connection information to environment variables.
-        generate_tempo_env: Maps tempo tracing connection information to environment variables.
         generate_prometheus_env: Maps prometheus connection information to environment variables.
         generate_oauth_env: Maps OAuth connection information to environment variables.
     """
@@ -272,7 +230,6 @@ class App:  # pylint: disable=too-many-instance-attributes
     generate_db_env = staticmethod(generate_db_env)
     generate_openfga_env = staticmethod(generate_openfga_env)
     generate_rabbitmq_env = staticmethod(generate_rabbitmq_env)
-    generate_tempo_env = staticmethod(generate_tempo_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
 
@@ -353,6 +310,7 @@ class App:  # pylint: disable=too-many-instance-attributes
                     name,
                 )
             env[name] = value
+        apply_env_templates(env, self._charm_state, self._workload_config.port)
         return env
 
     def _mapped_framework_config_fields(self) -> set[str]:
@@ -559,7 +517,6 @@ class App:  # pylint: disable=too-many-instance-attributes
             db_relation_data,
         ) in self._charm_state.integrations.databases_relation_data.items():
             env.update(self.generate_db_env(database_name, db_relation_data))
-        env.update(self.generate_tempo_env(relation_data=self._charm_state.integrations.tracing))
         env.update(self.generate_prometheus_env(self._workload_config))
         env.update(
             self.generate_oauth_env(
@@ -677,47 +634,4 @@ def _db_url_to_env_variables(prefix: str, url: str) -> dict[str, str]:
       all components as returned from urllib.parse and the
       database name extracted from the path
     """
-    db_env_prefix = prefix + "_DB"
-    envvars = _url_env_vars(db_env_prefix, url)
-    parsed_url = urllib.parse.urlparse(url)
-
-    # database name is usually parsed this way.
-    db_name = parsed_url.path.removeprefix("/") if parsed_url.path else None
-    if db_name is not None:
-        envvars[f"{db_env_prefix}_NAME"] = db_name
-    return envvars
-
-
-def _url_env_vars(prefix: str, url: str) -> dict[str, str]:
-    """Convert a url to environment variables using parts from urllib.parse.urlparse.
-
-    Args:
-      prefix: prefix for the environment variables
-      url: url of the database
-
-    Return:
-      All environment variables, that is, the connection string and
-      all components as returned from urllib.parse
-    """
-    if not url:
-        return {}
-
-    envvars: dict[str, str | None] = {}
-    envvars[f"{prefix}_CONNECT_STRING"] = url
-
-    parsed_url = urllib.parse.urlparse(url)
-
-    # All components of urlparse, using the same convention for default values.
-    # See: https://docs.python.org/3/library/urllib.parse.html#url-parsing
-    envvars[f"{prefix}_SCHEME"] = parsed_url.scheme
-    envvars[f"{prefix}_NETLOC"] = parsed_url.netloc
-    envvars[f"{prefix}_PATH"] = parsed_url.path
-    envvars[f"{prefix}_PARAMS"] = parsed_url.params
-    envvars[f"{prefix}_QUERY"] = parsed_url.query
-    envvars[f"{prefix}_FRAGMENT"] = parsed_url.fragment
-    envvars[f"{prefix}_USERNAME"] = parsed_url.username
-    envvars[f"{prefix}_PASSWORD"] = parsed_url.password
-    envvars[f"{prefix}_HOSTNAME"] = parsed_url.hostname
-    envvars[f"{prefix}_PORT"] = str(parsed_url.port) if parsed_url.port is not None else None
-
-    return {k: v for k, v in envvars.items() if v is not None}
+    return {f"{prefix}_DB_{k.upper()}": v for k, v in database_fields(url).items()}

@@ -26,17 +26,17 @@ from paas_charm.charm_state import (
 from paas_charm.charm_utils import block_if_invalid_data
 from paas_charm.database_migration import DatabaseMigration, DatabaseMigrationStatus
 from paas_charm.databases import make_database_requirers
+from paas_charm.env_templates import validate_env_templates
 from paas_charm.exceptions import (
     CharmConfigInvalidError,
     CustomRelationError,
-    PaasConfigError,
     RelationDataError,
 )
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
 from paas_charm.oauth import PaaSOAuthRequirer
 from paas_charm.observability import Observability
+from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.paas_config import (
-    CONFIG_FILE_NAME,
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
     ConfigOptions,
     LoggingFormat,
@@ -50,7 +50,8 @@ from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
 from paas_charm.secret_key import SecretKeyStorage
 from paas_charm.smtp import SmtpRelation
-from paas_charm.tracing import PaaSTracingEndpointRequirer
+from paas_charm.template_context import template_endpoints
+from paas_charm.tracing import TracingRelation
 from paas_charm.utils import (
     build_validation_error_message,
     config_get_with_secret,
@@ -81,6 +82,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         S3Relation,
         SamlRelation,
         SmtpRelation,
+        OpenSearchRelation,
+        TracingRelation,
     ]
 
     @property
@@ -112,7 +115,11 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         """
         super().__init__(framework)
         self._framework_name = framework_name
-        self._paas_config = read_paas_config()
+        requires: dict[str, RelationMeta] = self.framework.meta.requires
+        relation_interfaces = {
+            endpoint: meta.interface_name for endpoint, meta in requires.items()
+        }
+        self._paas_config = read_paas_config(relation_interfaces)
         config_options: ConfigOptions = self._paas_config.config
         if config_options.options:  # pylint: disable=no-member
             options = config_metadata(pathlib.Path(self.charm_dir))["options"]
@@ -131,9 +138,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._peers = Peers(charm=self)
         self._database_requirers = make_database_requirers(self, self.app.name)
 
-        requires: dict[str, RelationMeta] = self.framework.meta.requires
         self._rabbitmq = self._init_rabbitmq(requires)
-        self._tracing = self._init_tracing(requires)
         self._openfga = self._init_openfga(requires)
         self._http_proxy = self._init_http_proxy(requires)
 
@@ -147,7 +152,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             port=self._workload_config.port,
             strip_prefix=True,
         )
-        self._validate_paas_config_relations(requires)
         self._oauth = self._init_oauth(requires)
 
         if self._paas_config.framework_logging_format != LoggingFormat.NONE:
@@ -209,6 +213,34 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._custom_relations: list[CustomRelation] = self._init_custom_relations(
             builtin_relations=self.builtin_relations
         )
+        self._template_relations: list[CustomRelation] = self._active_builtin_template_relations()
+        if self._paas_config.env:
+            validate_env_templates(
+                self._paas_config.env,
+                endpoints=template_endpoints(
+                    requires=requires,
+                    peers=self.framework.meta.peers,
+                    has_rabbitmq=self._rabbitmq is not None,
+                    has_openfga=self._openfga is not None,
+                    has_http_proxy=self._http_proxy is not None,
+                    has_oauth=self._oauth is not None,
+                    database_endpoints=self._database_requirers,
+                    builtin_relations=self._template_relations,
+                ),
+                config_options=config_metadata(pathlib.Path(self.charm_dir)).get("options", {}),
+            )
+
+    def _active_builtin_template_relations(self) -> list[CustomRelation]:
+        """Return active built-in wrapper relations eligible for ``env`` templates.
+
+        Returns:
+            Built-in wrapper relation instances eligible for ``env`` templates.
+        """
+        return [
+            relation
+            for relation in self._custom_relations
+            if type(relation) in self.builtin_relations
+        ]
 
     def _init_http_proxy(
         self, requires: dict[str, RelationMeta]
@@ -259,30 +291,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
         return _rabbitmq
 
-    def _init_tracing(
-        self, requires: dict[str, RelationMeta]
-    ) -> "PaaSTracingEndpointRequirer | None":
-        """Initialize the Tracing relation if its required.
-
-        Args:
-            requires: relation requires dictionary from metadata
-
-        Returns:
-            Returns the Tracing relation or None
-        """
-        _tracing = None
-        if "tracing" in requires and requires["tracing"].interface_name == "tracing":
-            _tracing = PaaSTracingEndpointRequirer(
-                self, relation_name="tracing", protocols=["otlp_http"]
-            )
-            self.framework.observe(
-                _tracing.on.endpoint_changed, self._reconcile_without_migrations
-            )
-            self.framework.observe(
-                _tracing.on.endpoint_removed, self._reconcile_without_migrations
-            )
-        return _tracing
-
     def _init_openfga(self, requires: dict[str, RelationMeta]) -> "OpenFGARequires | None":
         """Initialize the OpenFGA relations if its required.
 
@@ -300,26 +308,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
         return openfga
 
-    def _validate_paas_config_relations(self, requires: dict[str, RelationMeta]) -> None:
-        """Validate that paas-config.yaml relation settings target supported endpoints.
-
-        Args:
-            requires: relation requires dictionary from metadata
-
-        Raises:
-            PaasConfigError: If an endpoint is unknown or doesn't use the oauth interface.
-        """
-        for endpoint in self._paas_config.relations:  # pylint: disable=not-an-iterable
-            if endpoint not in requires:
-                raise PaasConfigError(
-                    f"{CONFIG_FILE_NAME}: relations references unknown endpoint {endpoint!r}"
-                )
-            if requires[endpoint].interface_name != "oauth":
-                raise PaasConfigError(
-                    f"{CONFIG_FILE_NAME}: relations.{endpoint} is not supported: only endpoints "
-                    "using the 'oauth' interface accept settings"
-                )
-
     def _init_oauth(self, requires: dict[str, RelationMeta]) -> "PaaSOAuthRequirer | None":
         """Initialize the OAuth relation if its required.
 
@@ -334,12 +322,16 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         if len(oauth_integrations) != 1:
             return None
         endpoint_name = oauth_integrations[0][0]
+        oauth_config = (
+            self._paas_config.get_relation_config(endpoint_name, OAuthRelationConfig)
+            or OAuthRelationConfig()
+        )
         _oauth = PaaSOAuthRequirer(
             charm=self,
             base_url=self._base_url,
             relation_name=endpoint_name,
             charm_config=self.config,
-            oauth_config=self._paas_config.relations.get(endpoint_name, OAuthRelationConfig()),
+            oauth_config=oauth_config,
         )
         self.framework.observe(_oauth.on.oauth_info_changed, self._reconcile_without_migrations)
         self.framework.observe(_oauth.on.oauth_info_removed, self._reconcile_without_migrations)
@@ -614,13 +606,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             requires: relation requires dictionary from metadata
             charm_state: current charm state
         """
-        if (
-            self._tracing
-            and not charm_state.integrations.tracing
-            and not requires["tracing"].optional
-        ):
-            yield "tracing"
-
         if self._oauth and not charm_state.integrations.oauth:
             oauth_endpoint_name = get_endpoints_by_interface_name(requires, "oauth")[0][0]
             if not requires[oauth_endpoint_name].optional:
@@ -733,13 +718,16 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             integration_requirers=IntegrationRequirers(
                 databases=self._database_requirers,
                 rabbitmq=self._rabbitmq,
-                tracing=self._tracing,
                 openfga=self._openfga,
                 oauth=self._oauth,
                 http_proxy=self._http_proxy,
+                ingress=self._ingress,
             ),
             custom_relations=self._custom_relations,
+            template_relations=self._template_relations,
             base_url=self._base_url,
+            env_templates=self._paas_config.env,
+            app_name=self.app.name,
         )
 
     @property

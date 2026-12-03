@@ -51,9 +51,10 @@ def test_hyphenated_endpoint_config_environment():
     assert env["APP_COMPANY_LOGIN_SCOPES"] == "openid email"
 
 
-def _oauth_paas_config(root) -> PaasConfig:
-    """Return the example paas-config.yaml with custom OAuth settings for the oidc endpoint."""
-    return read_paas_config(root).model_copy(
+def _relation_paas_config(root) -> PaasConfig:
+    """Return the example paas-config.yaml with custom relation settings."""
+    interfaces = {"oidc": "oauth", "opensearch": "opensearch_client"}
+    return read_paas_config(interfaces, root).model_copy(
         update={
             "relations": {
                 "oidc": OAuthRelationConfig(
@@ -332,7 +333,7 @@ def test_oauth_config_wrong_relation_order(
     base_state["secrets"].append(testing.Secret(id=secret_id, tracked_content={"secret": "abc"}))
 
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(oauth_relation), state)
 
     assert out.unit_status == testing.BlockedStatus(
@@ -622,7 +623,7 @@ def test_oauth_config_correct_relation_order(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
     assert out.unit_status == testing.ActiveStatus()
 
@@ -708,7 +709,7 @@ def test_oauth_config_remove_ingress_integration_should_block(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
 
     oauth_relation = testing.Relation(
@@ -794,7 +795,7 @@ def test_oauth_config_remove_oauth_integration_should_not_block(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
 
     oauth_relation = testing.Relation(
@@ -883,7 +884,7 @@ def test_blocked_when_relation_data_empty(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
     assert out.unit_status == testing.BlockedStatus("Please check OIDC_CHARM charm!")
 
@@ -973,7 +974,7 @@ def test_oauth_multiple_oauth_integrations(
     state = testing.State(**base_state)
     context = context_factory(
         charm,
-        paas_config=_oauth_paas_config(charm_root(charm)),
+        paas_config=_relation_paas_config(charm_root(charm)),
         additional_oauth=bool(additional_oauth),
     )
     out = context.run(context.on.relation_changed(ingress_relation), state)
@@ -987,18 +988,27 @@ class TestOAuthRelationConfig:
 
     def test_defaults(self):
         """Default to the /callback redirect path and the openid, profile and email scopes."""
-        config = PaasConfig(relations={"oidc": {}})
+        config = PaasConfig.model_validate(
+            {"relations": {"oidc": {}}},
+            context={"relation_interfaces": {"oidc": "oauth"}},
+        )
         assert config.relations["oidc"] == OAuthRelationConfig(
             redirect_path="/callback", scopes=["openid", "profile", "email"]
         )
 
     def test_valid(self):
         """Parse the hyphenated keys used in paas-config.yaml."""
-        config = PaasConfig(
-            relations={"oidc": {"redirect-path": "/oauth/callback", "scopes": ["openid", "phone"]}}
+        config = PaasConfig.model_validate(
+            {
+                "relations": {
+                    "oidc": {"redirect-path": "/oauth/callback", "scopes": ["openid", "phone"]}
+                }
+            },
+            context={"relation_interfaces": {"oidc": "oauth"}},
         )
-        assert config.relations["oidc"].redirect_path == "/oauth/callback"
-        assert config.relations["oidc"].scopes == ["openid", "phone"]
+        assert config.relations["oidc"] == OAuthRelationConfig(
+            redirect_path="/oauth/callback", scopes=["openid", "phone"]
+        )
 
     @pytest.mark.parametrize(
         "settings, diagnostic",
@@ -1019,7 +1029,7 @@ class TestOAuthRelationConfig:
             yaml.safe_dump({"relations": {"oidc": settings}}), encoding="utf-8"
         )
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(tmp_path)
+            read_paas_config({"oidc": "oauth"}, tmp_path)
         assert "relations.oidc" in str(exc_info.value)
         assert diagnostic in str(exc_info.value.__cause__)
 
@@ -1027,12 +1037,18 @@ class TestOAuthRelationConfig:
         "endpoint, diagnostic",
         [
             pytest.param("missing", "unknown endpoint 'missing'", id="unknown-endpoint"),
-            pytest.param("postgresql", "'oauth' interface", id="non-oauth-endpoint"),
+            pytest.param(
+                "postgresql",
+                "interface 'postgresql_client' does not accept settings",
+                id="non-oauth-endpoint",
+            ),
         ],
     )
     def test_invalid_endpoint(self, context_factory, endpoint, diagnostic):
         """Reject settings for endpoints that are not declared OAuth endpoints."""
-        context = context_factory(FlaskCharm, paas_config=PaasConfig(relations={endpoint: {}}))
+        context = context_factory(
+            FlaskCharm, paas_config=PaasConfig(relations={endpoint: OAuthRelationConfig()})
+        )
         with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
             context.run(context.on.config_changed(), testing.State())
         assert isinstance(exc_info.value.__cause__, PaasConfigError)
@@ -1057,7 +1073,9 @@ class TestOAuthRelationConfig:
         self, request, context_factory, charm_root, base_state, charm, framework, prefix
     ):
         """Update the running workload's redirect and scope settings when OAuth becomes ready."""
-        paas_config = read_paas_config(charm_root(charm)).model_copy(
+        paas_config = read_paas_config(
+            {"oidc": "oauth", "opensearch": "opensearch_client"}, charm_root(charm)
+        ).model_copy(
             update={
                 "relations": {
                     "oidc": OAuthRelationConfig(redirect_path="/auth", scopes=["openid", "x"])

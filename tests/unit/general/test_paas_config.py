@@ -24,11 +24,13 @@ from examples.flask.charm.src.charm import FlaskCharm
 from examples.go.charm.src.charm import GoCharm
 from examples.springboot.charm.src.charm import SpringBootCharm
 from paas_charm.exceptions import PaasConfigError
+from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.paas_config import (
     CONFIG_FILE_NAME,
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
     ConfigOptions,
     LoggingFormat,
+    OpenSearchConfig,
     PaasConfig,
     PrometheusConfig,
     ScrapeConfig,
@@ -68,6 +70,21 @@ class TestPaasConfig:
         assert len(prometheus.scrape_configs) == 1
         assert prometheus.scrape_configs[0].job_name == "test"
         assert config.port == 9090
+
+    def test_valid_config_with_opensearch(self):
+        """
+        arrange: a valid opensearch config.
+        act: PaasConfig() is called.
+        assert: config.opensearch exists with identical value.
+        """
+        config = PaasConfig.model_validate(
+            {"relations": {"opensearch": {"extra-user-roles": "admin"}}},
+            context={"relation_interfaces": {"opensearch": "opensearch_client"}},
+        )
+
+        opensearch_config = config.get_relation_config("opensearch", OpenSearchConfig)
+        assert opensearch_config is not None
+        assert opensearch_config.extra_user_roles == "admin"
 
     def test_metrics_endpoint_uses_framework_defaults_when_omitted(self):
         """Test that omitted metrics fields preserve framework defaults."""
@@ -257,7 +274,7 @@ class TestReadPaasConfig:
 
     def test_missing_file_returns_empty_config(self, tmp_path):
         """Test that missing config file returns empty PaasConfig."""
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config == PaasConfig()
         assert config.prometheus is None
 
@@ -268,7 +285,7 @@ class TestReadPaasConfig:
         with config_path.open("w", encoding="utf-8") as f:
             yaml.dump(config_data, f)
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config.prometheus is not None
         prometheus = typing.cast(PrometheusConfig, config.prometheus)
         assert prometheus.scrape_configs == []
@@ -278,7 +295,7 @@ class TestReadPaasConfig:
         config_path = tmp_path / CONFIG_FILE_NAME
         config_path.touch()
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config == PaasConfig()
         assert config.prometheus is None
 
@@ -288,7 +305,7 @@ class TestReadPaasConfig:
         with config_path.open("w", encoding="utf-8") as f:
             f.write("   \n\n   \n")
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
         assert config == PaasConfig()
         assert config.prometheus is None
 
@@ -299,7 +316,7 @@ class TestReadPaasConfig:
             f.write("version: 1\n  invalid: yaml: content")
 
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(tmp_path)
+            read_paas_config({}, tmp_path)
         assert "Invalid YAML" in str(exc_info.value)
 
     def test_invalid_schema_raises_error(self, tmp_path):
@@ -310,7 +327,7 @@ class TestReadPaasConfig:
             yaml.dump(config_data, f)
 
         with pytest.raises(PaasConfigError) as exc_info:
-            read_paas_config(tmp_path)
+            read_paas_config({}, tmp_path)
         assert "Invalid" in str(exc_info.value)
 
     @pytest.mark.parametrize(
@@ -334,7 +351,7 @@ class TestReadPaasConfig:
         """Preserve exact option names and secret content keys in schema diagnostics."""
         (tmp_path / CONFIG_FILE_NAME).write_text(content)
         with pytest.raises(PaasConfigError) as exc:
-            read_paas_config(tmp_path)
+            read_paas_config({}, tmp_path)
         assert expected_path in str(exc.value)
         assert expected_path in caplog.text
         assert incorrect_name not in str(exc.value)
@@ -347,7 +364,7 @@ class TestReadPaasConfig:
 
         try:
             with pytest.raises(PaasConfigError) as exc_info:
-                read_paas_config(tmp_path)
+                read_paas_config({}, tmp_path)
             assert "Failed to read" in str(exc_info.value)
         finally:
             config_path.chmod(0o644)
@@ -362,7 +379,7 @@ class TestReadPaasConfig:
                 yaml.dump(config_data, f)
 
             with patch("pathlib.Path.cwd", return_value=tmp_path):
-                config = read_paas_config()
+                config = read_paas_config({})
                 assert config.prometheus is not None
 
     def test_config_with_all_fields(self, tmp_path):
@@ -380,12 +397,15 @@ class TestReadPaasConfig:
                     }
                 ]
             },
+            "relations": {"opensearch": {"extra-user-roles": "admin"}},
         }
         with config_path.open("w", encoding="utf-8") as f:
             yaml.dump(config_data, f)
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({"opensearch": "opensearch_client"}, tmp_path)
         assert config.prometheus is not None
+        assert config.relations is not None
+        assert config.get_relation_config("opensearch", OpenSearchConfig) is not None
         assert config.metrics_port == 9090
         assert config.metrics_path == "/custom-metrics"
 
@@ -397,7 +417,7 @@ class TestReadPaasConfig:
             encoding="utf-8",
         )
 
-        config = read_paas_config(tmp_path)
+        config = read_paas_config({}, tmp_path)
 
         assert config.model_fields_set == {"port", "metrics_port", "metrics_path"}
         assert config.port == 9090
@@ -684,6 +704,47 @@ class TestPrometheusConfig:
 
         prom_config = PrometheusConfig(scrape_configs=[])
         assert prom_config.scrape_configs == []
+
+
+class TestOpenSearchConfig:
+    """Tests for OpenSearchConfig Pydantic model."""
+
+    def test_valid_config(self):
+        """
+        arrange: a valid config of opensearch relation.
+        act: when OpenSearchConfig object is built.
+        assert: it returns an OpenSearchConfig object with identical attributes.
+        """
+        config = OpenSearchConfig.model_validate({"extra-user-roles": "admin"})
+
+        assert config.extra_user_roles == "admin"
+
+    @pytest.mark.parametrize(
+        "config, error_locations",
+        [
+            pytest.param(
+                {"extra-user-roles": "default"},
+                {("extra-user-roles",)},
+                id="non admin role",
+            ),
+            pytest.param({}, {("extra-user-roles",)}, id="no role"),
+            pytest.param(
+                {"extra-user-roles": "admin", "index": "test-index"},
+                {("index",)},
+                id="index is not accepted",
+            ),
+        ],
+    )
+    def test_invalid_config(self, config, error_locations):
+        """
+        arrange: an invalid config of opensearch relation.
+        act: when OpenSearchConfig object is built.
+        assert: it raises ValidationError for the invalid keys only.
+        """
+        with pytest.raises(ValidationError) as exc_info:
+            OpenSearchConfig.model_validate(config)
+
+        assert {error["loc"] for error in exc_info.value.errors()} == error_locations
 
 
 CHARM_STATE_PAAS_CONFIG_TEST_PARAMS = [
@@ -978,12 +1039,19 @@ def modify_paas_config_fixture():
     """Build a modified PaasConfig from a framework's real configuration file."""
 
     def _modify(framework: str, port: int, metrics_port: int, metrics_path: str) -> PaasConfig:
-        paas_config_path = PROJECT_ROOT / f"examples/{framework}/charm/paas-config.yaml"
-        config = yaml.safe_load(paas_config_path.read_text())
+        charm_dir = PROJECT_ROOT / f"examples/{framework}/charm"
+        charmcraft = yaml.safe_load((charm_dir / "charmcraft.yaml").read_text(encoding="utf-8"))
+        relation_interfaces = {
+            endpoint: meta["interface"]
+            for endpoint, meta in charmcraft.get("requires", {}).items()
+        }
+        config = yaml.safe_load((charm_dir / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
         config["port"] = port
         config["metrics-port"] = metrics_port
         config["metrics-path"] = metrics_path
-        return PaasConfig.model_validate(config)
+        return PaasConfig.model_validate(
+            config, context={"relation_interfaces": relation_interfaces}
+        )
 
     return _modify
 

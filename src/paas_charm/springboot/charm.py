@@ -14,12 +14,13 @@ from pydantic import ConfigDict, Field
 
 from paas_charm.app import App, WorkloadConfig
 from paas_charm.app import generate_db_env as base_generate_db_env
-from paas_charm.app import generate_tempo_env as base_generate_tempo_env
 from paas_charm.charm import PaasCharm
 from paas_charm.framework import FrameworkConfig
+from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
 from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
 from paas_charm.smtp import SmtpRelation
+from paas_charm.tracing import TracingRelation
 from paas_charm.valkey import ValkeyRelation
 
 if typing.TYPE_CHECKING:
@@ -200,23 +201,33 @@ def generate_rabbitmq_env(
     }
 
 
-def generate_tempo_env(relation_data: "PaaSTracingRelationData | None" = None) -> dict[str, str]:
-    """Generate environment variable from TempoRelationData.
+class SpringTracingRelation(TracingRelation):
+    """Modified `TracingRelation` to produce environment vars for Spring framework."""
 
-    Metrics are exposed to Prometheus through the actuator endpoint and logs are sent to Loki,
-    so the OTEL metrics and logs exporters are always disabled and only traces are exported.
+    @staticmethod
+    def _generate_tracing_env(
+        relation_data: "PaaSTracingRelationData | None" = None,
+    ) -> dict[str, str]:
+        """Generate environment variables from Tracing relation data.
 
-    Args:
-        relation_data: The charm Tempo integration relation data.
+        Metrics are exposed to Prometheus through the actuator endpoint and logs are sent to Loki,
+        so the OTEL metrics and logs exporters are always disabled and only traces are exported.
 
-    Returns:
-        Tempo tracing environment mappings if TempoRelationData is available, with the OTEL
-        metrics and logs exporters always disabled.
-    """
-    env = {"OTEL_METRICS_EXPORTER": "none", "OTEL_LOGS_EXPORTER": "none"}
-    if not relation_data:
-        return {**env, "OTEL_TRACES_EXPORTER": "none"}
-    return {**env, "OTEL_TRACES_EXPORTER": "otlp", **base_generate_tempo_env(relation_data)}
+        Args:
+            relation_data: The charm tracing integration relation data.
+
+        Returns:
+            Tempo tracing environment mappings if relation data is available, with the OTEL
+            metrics and logs exporters always disabled.
+        """
+        env = {"OTEL_METRICS_EXPORTER": "none", "OTEL_LOGS_EXPORTER": "none"}
+        if not relation_data:
+            return {**env, "OTEL_TRACES_EXPORTER": "none"}
+        return {
+            **env,
+            "OTEL_TRACES_EXPORTER": "otlp",
+            **TracingRelation._generate_tracing_env(relation_data),
+        }
 
 
 class SpringValkeyRelation(ValkeyRelation):
@@ -352,6 +363,38 @@ class SpringSamlRelation(SamlRelation):
         return env
 
 
+class SpringOpenSearchRelation(OpenSearchRelation):
+    """Modified `OpenSearchRelation` to produce properties for spring-data-opensearch-starter."""
+
+    @staticmethod
+    def _generate_opensearch_env(
+        relation_data: PaaSOpenSearchRelationData | None,
+    ) -> dict[str, str]:
+        """Generate spring-data-opensearch-starter properties from OpenSearch relation data.
+
+        OpenSearch only serves HTTPS, so every endpoint uses the https scheme, and the
+        application trusts the provider's CA chain through the ``opensearch`` SSL bundle.
+
+        Args:
+            relation_data: The provider's connection details.
+
+        Returns:
+            Spring Boot OpenSearch properties if relation data is available, empty dictionary
+            otherwise.
+        """
+        if not relation_data:
+            return {}
+        return {
+            "opensearch.uris": ",".join(
+                f"https://{endpoint}" for endpoint in relation_data.endpoints.split(",")
+            ),
+            "opensearch.username": relation_data.username,
+            "opensearch.password": relation_data.password,
+            "opensearch.restclient.ssl.bundle": "opensearch",
+            "spring.ssl.bundle.pem.opensearch.truststore.certificate": relation_data.tls_ca,
+        }
+
+
 class SpringSmtpRelation(SmtpRelation):
     """Modified `SmtpRelation` to produce environment vars for Spring framework."""
 
@@ -392,7 +435,6 @@ class SpringBootApp(App):
         generate_db_env: Maps database connection information to environment variables.
         generate_openfga_env: Maps OpenFGA connection information to environment variables.
         generate_rabbitmq_env: Maps RabbitMQ connection information to environment variables.
-        generate_tempo_env: Maps Tracing connection information to environment variables.
         generate_prometheus_env: Maps Prometheus connection information to environment variables.
         generate_oauth_env: Maps Oauth connection information to environment variables.
     """
@@ -400,7 +442,6 @@ class SpringBootApp(App):
     generate_db_env = staticmethod(generate_db_env)
     generate_openfga_env = staticmethod(generate_openfga_env)
     generate_rabbitmq_env = staticmethod(generate_rabbitmq_env)
-    generate_tempo_env = staticmethod(generate_tempo_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
 
@@ -441,7 +482,9 @@ class Charm(PaasCharm):
         SpringValkeyRelation,
         SpringS3Relation,
         SpringSamlRelation,
+        SpringOpenSearchRelation,
         SpringSmtpRelation,
+        SpringTracingRelation,
     ]
     paas_config_framework_fields = {
         "server_port": "port",
