@@ -51,8 +51,8 @@ def test_hyphenated_endpoint_config_environment():
     assert env["APP_COMPANY_LOGIN_SCOPES"] == "openid email"
 
 
-def _oauth_paas_config(root) -> PaasConfig:
-    """Return the example paas-config.yaml with custom OAuth settings for the oidc endpoint."""
+def _relation_paas_config(root) -> PaasConfig:
+"""Return the example paas-config.yaml with custom relation settings."""
     interfaces = {"oidc": "oauth", "opensearch": "opensearch_client"}
     return read_paas_config(interfaces, root).model_copy(
         update={

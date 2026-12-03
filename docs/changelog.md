@@ -25,9 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  certificate authority chain in `spring.ssl.bundle.pem.opensearch.truststore.certificate`.
   While the relation exists, the charm stays blocked until the provider has shared them, and it
   runs database migrations again when the provider creates the index.
-* fix: Pack `paas-config.yaml` in the Spring Boot example charm, which used to leave it out.
-* chore: Add an integration test for the `opensearch` relation of the Spring Boot example, and an
-  `/opensearch/status` endpoint to the example application.
 * refactor: Generalize `paas-config.yaml` `relations` validation to dispatch per-endpoint
   settings to `RelationConfig` subclasses by Juju interface name.
 * refactor: Move the tracing relation to the custom relations framework. A built-in `tracing`
