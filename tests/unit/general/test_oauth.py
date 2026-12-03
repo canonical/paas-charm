@@ -59,8 +59,8 @@ def _charm_relation_interfaces(root) -> dict[str, str]:
     }
 
 
-def _oauth_paas_config(root) -> PaasConfig:
-    """Return the example paas-config.yaml with custom OAuth settings for the oidc endpoint."""
+def _relation_paas_config(root) -> PaasConfig:
+    """Return the example paas-config.yaml with custom relation settings."""
     return read_paas_config(_charm_relation_interfaces(root), root).model_copy(
         update={
             "relations": {

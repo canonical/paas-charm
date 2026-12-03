@@ -784,7 +784,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         # relation data to become stale, resulting in ingress failures.
         # As a workaround, force refresh the ingress relation data
         # (especially the ip field) on every update status.
-        for ingress, _ in self._ingresses.values():
+        for ingress, _port in self._ingresses.values():
             ingress._publish_auto_data()
 
     def _reconcile_with_migrations(self, _: DatabaseRequiresEvent) -> None:
