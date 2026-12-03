@@ -37,7 +37,7 @@ def temporal_app_fixture(juju: jubilant.Juju) -> App:
     if POSTGRESQL_APP not in deployed_apps:
         juju.deploy(POSTGRESQL_APP, channel="14/stable", trust=True, force=True)
     if CERTIFICATES_APP not in deployed_apps:
-        juju.deploy(CERTIFICATES_APP, channel="latest/stable")
+        juju.deploy(CERTIFICATES_APP, channel="1/stable")
 
     juju.wait(
         lambda status: jubilant.all_active(status, POSTGRESQL_APP, CERTIFICATES_APP),
