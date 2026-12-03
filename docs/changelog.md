@@ -18,9 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 * feat: Support multiple `ingress` relations in `PaasCharm` with per-endpoint `port` and
-  `strip-prefix` settings under `relations.<endpoint>` in `paas-config.yaml`, opening all
-  configured TCP ports on the unit while keeping the `ingress` endpoint as primary for
-  `BASE_URL` and OAuth.
+  `strip-prefix` settings under `relations.<endpoint>` in `paas-config.yaml`, opening
+  configured TCP ports on the unit for related ingress endpoints while keeping the `ingress`
+  endpoint as primary for `BASE_URL` and OAuth.
 * refactor: Generalize `paas-config.yaml` `relations` validation to dispatch per-endpoint
   settings to `RelationConfig` subclasses by Juju interface name.
 * refactor: Move the tracing relation to the custom relations framework. A built-in `tracing`

@@ -7,7 +7,6 @@ import json
 from dataclasses import replace
 from secrets import token_hex
 
-import ops
 from ops import testing
 
 from examples.django.charm.src.charm import DjangoCharm
@@ -136,8 +135,35 @@ def test_django_allowed_hosts_includes_all_ready_ingresses(context_factory, djan
 
     out = context.run(context.on.config_changed(), testing.State(**django_base_state))
 
-    assert out.unit_status == ops.ActiveStatus()
+    assert out.unit_status == testing.ActiveStatus()
     env = out.get_container("app").plan.services["django"].environment
     allowed_hosts = json.loads(env["DJANGO_ALLOWED_HOSTS"])
     assert "app.example.com" in allowed_hosts
     assert "admin.example.com" in allowed_hosts
+
+
+def test_ingress_ports_opened_only_when_related(context_factory, flask_base_state):
+    """Only open configured ingress ports when their relation is active."""
+    paas_config = PaasConfig(
+        relations={"metrics-ingress": IngressRelationConfig(port=9102, strip_prefix=False)}
+    )
+    context = context_factory(FlaskCharm, paas_config=paas_config)
+
+    out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+    assert out.unit_status == testing.ActiveStatus()
+    assert out.opened_ports == {testing.TCPPort(8000)}
+
+    metrics = _ingress_relation("metrics-ingress", "https://metrics.example.com/")
+    related = context.run(
+        context.on.relation_changed(metrics),
+        replace(out, relations=out.relations | {metrics}),
+    )
+    assert related.unit_status == testing.ActiveStatus()
+    assert related.opened_ports == {testing.TCPPort(8000), testing.TCPPort(9102)}
+
+    broken = context.run(
+        context.on.relation_broken(related.get_relation(metrics.id)),
+        related,
+    )
+    assert broken.unit_status == testing.ActiveStatus()
+    assert broken.opened_ports == {testing.TCPPort(8000)}

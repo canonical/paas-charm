@@ -71,8 +71,8 @@ class Charm(GunicornBase):
     def get_framework_config(self) -> BaseModel:
         """Return the framework related configurations.
 
-        The method is overridden to inject the base_url, that can be an ingress URL or a k8s svc
-        url, to the list of allowed hosts.
+        The method is overridden to inject the base_url (ingress or k8s svc URL) and all ready
+        ingress URLs into the list of allowed hosts.
 
         Returns:
              Framework related configurations.
@@ -80,7 +80,7 @@ class Charm(GunicornBase):
         base_model = super().get_framework_config()
         urls = [
             self._base_url,
-            *(ingress.url for ingress in self._ingresses.values() if ingress.url),
+            *(ingress.url for ingress, _ in self._ingresses.values() if ingress.url),
         ]
         for raw_url in urls:
             url = urlsplit(raw_url)

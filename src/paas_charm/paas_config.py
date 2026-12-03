@@ -280,12 +280,10 @@ class OAuthRelationConfig(RelationConfig):
     Attributes:
         redirect_path: Path component of the redirect URI, appended to the application base URL.
         scopes: Scopes requested from the provider. Must include ``openid``.
-        model_config: Pydantic model configuration.
     """
 
     redirect_path: str = Field(default="/callback", alias="redirect-path", min_length=1)
     scopes: list[str] = Field(default_factory=lambda: ["openid", "profile", "email"])
-    model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
 
     @field_validator("scopes")
     @classmethod
@@ -319,12 +317,10 @@ class IngressRelationConfig(RelationConfig):
             workload application port.
         strip_prefix: Whether the ingress provider should strip the path prefix before forwarding
             requests to the workload.
-        model_config: Pydantic model configuration.
     """
 
     port: int | None = Field(default=None, gt=0, le=65535)
     strip_prefix: bool = Field(default=True, alias="strip-prefix")
-    model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
 
 
 RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {

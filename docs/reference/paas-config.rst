@@ -106,9 +106,9 @@ Ingress endpoints
 
 Any endpoint declared under ``requires`` with ``interface: ingress`` is managed by the
 charm. You can declare multiple ``ingress`` endpoints to expose different ports or
-services from the same charm. The ``ingress`` endpoint (when declared) is the primary
-ingress used for ``BASE_URL`` and OAuth redirects; additional ingress endpoints do not
-affect ``BASE_URL`` or OAuth readiness.
+services from the same charm. The ``ingress`` endpoint is the primary ingress used for
+``BASE_URL`` and OAuth redirects; additional ingress endpoints do not affect ``BASE_URL``
+or OAuth readiness.
 
 .. code-block:: yaml
 
@@ -130,8 +130,8 @@ affect ``BASE_URL`` or OAuth readiness.
    * - ``port``
      - Integer
      - Workload application port
-     - Port exposed by this ingress relation (between 1 and 65535). The charm also opens
-       this TCP port on the unit.
+     - Port exposed by this ingress relation (between 1 and 65535). When the relation is
+       established, the charm also opens this TCP port on the unit.
    * - ``strip-prefix``
      - Boolean
      - ``true``
