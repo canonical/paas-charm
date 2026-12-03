@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
+  read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
+  variables are removed or updated promptly.
 * feat: Add a built-in `opensearch` relation with the `opensearch_client` interface. 
  Set the `extra-user-roles` (only `admin`) to request in an `opensearch` section of 
  `paas-config.yaml`: a charm that declares the endpoint without that 

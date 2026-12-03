@@ -129,7 +129,7 @@ class ValkeyRelation(CustomRelation):
     relation_name = VALKEY_RELATION_NAME
 
     def setup(self, on_change: OnChange) -> None:
-        """Wire Valkey resource-created events.
+        """Wire Valkey relation events.
 
         Args:
             on_change: callback requesting a reconcile/``restart``.
@@ -147,9 +147,17 @@ class ValkeyRelation(CustomRelation):
         self._requirer = ValkeyClientRequirer(
             charm=self.charm, relation_name=ValkeyRelation.relation_name
         )
-        self._framework_observe(
-            self._requirer.valkey_interface.on.resource_created, on_change, True
-        )
+        for event in (
+            self._requirer.valkey_interface.on.resource_created,
+            self._requirer.valkey_interface.on.endpoints_changed,
+        ):
+            self._framework_observe(event, on_change, True)
+        for event in (
+            self._requirer.valkey_interface.on.read_only_endpoints_changed,
+            self._requirer.valkey_interface.on.authentication_updated,
+            self.charm.on[self.relation_name].relation_broken,
+        ):
+            self._framework_observe(event, on_change, False)
 
     def ensure_ready(self) -> None:
         """Check that configured Valkey relation data is ready.
