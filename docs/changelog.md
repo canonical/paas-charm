@@ -17,8 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-
-## 2.0.0b4 - 2026-12-03
+## 2.0b4 - 2026-12-03
 
 * feat: Support multiple `ingress` relations in `PaasCharm` with per-endpoint `port` and
   `strip-prefix` settings under `relations.<endpoint>` in `paas-config.yaml`, opening
