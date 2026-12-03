@@ -52,7 +52,7 @@ def test_hyphenated_endpoint_config_environment():
 
 
 def _relation_paas_config(root) -> PaasConfig:
-"""Return the example paas-config.yaml with custom relation settings."""
+    """Return the example paas-config.yaml with custom relation settings."""
     interfaces = {"oidc": "oauth", "opensearch": "opensearch_client"}
     return read_paas_config(interfaces, root).model_copy(
         update={
@@ -333,7 +333,7 @@ def test_oauth_config_wrong_relation_order(
     base_state["secrets"].append(testing.Secret(id=secret_id, tracked_content={"secret": "abc"}))
 
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(oauth_relation), state)
 
     assert out.unit_status == testing.BlockedStatus(
@@ -623,7 +623,7 @@ def test_oauth_config_correct_relation_order(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
     assert out.unit_status == testing.ActiveStatus()
 
@@ -709,7 +709,7 @@ def test_oauth_config_remove_ingress_integration_should_block(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
 
     oauth_relation = testing.Relation(
@@ -795,7 +795,7 @@ def test_oauth_config_remove_oauth_integration_should_not_block(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
 
     oauth_relation = testing.Relation(
@@ -884,7 +884,7 @@ def test_blocked_when_relation_data_empty(
     )
     base_state["relations"].append(ingress_relation)
     state = testing.State(**base_state)
-    context = context_factory(charm, paas_config=_oauth_paas_config(charm_root(charm)))
+    context = context_factory(charm, paas_config=_relation_paas_config(charm_root(charm)))
     out = context.run(context.on.relation_changed(ingress_relation), state)
     assert out.unit_status == testing.BlockedStatus("Please check OIDC_CHARM charm!")
 
@@ -974,7 +974,7 @@ def test_oauth_multiple_oauth_integrations(
     state = testing.State(**base_state)
     context = context_factory(
         charm,
-        paas_config=_oauth_paas_config(charm_root(charm)),
+        paas_config=_relation_paas_config(charm_root(charm)),
         additional_oauth=bool(additional_oauth),
     )
     out = context.run(context.on.relation_changed(ingress_relation), state)
