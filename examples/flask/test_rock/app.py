@@ -25,9 +25,13 @@ from flask_mail import Mail, Message
 from openfga_sdk import ClientConfiguration
 from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient
+from opensearchpy import OpenSearch
 from opentelemetry import trace
 from opentelemetry.instrumentation.flask import FlaskInstrumentor
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+# The relation asks the provider for the index, but the sample app decides it itself.
+OPENSEARCH_INDEX = "flask-k8s"
 
 
 def hostname():
@@ -331,6 +335,29 @@ def get_boto3_client():
     return g.boto3_client
 
 
+def get_opensearch_client() -> OpenSearch | None:
+    """Get opensearch client."""
+    if "opensearch_client" not in g:
+        if "OPENSEARCH_ENDPOINTS" in os.environ:
+            hosts = []
+            for endpoint in os.environ["OPENSEARCH_ENDPOINTS"].split(","):
+                host, _, port = endpoint.strip().partition(":")
+                hosts.append({"host": host, "port": int(port)})
+            g.opensearch_client = OpenSearch(
+                hosts=hosts,
+                http_auth=(
+                    os.environ["OPENSEARCH_USERNAME"],
+                    os.environ["OPENSEARCH_PASSWORD"],
+                ),
+                use_ssl=True,
+                verify_certs=True,
+                ca_certs=os.environ["OPENSEARCH_TLS_CA_FILE"],
+            )
+        else:
+            return None
+    return g.opensearch_client
+
+
 @app.teardown_appcontext
 def teardown_database(_):
     """Tear down databases connections."""
@@ -487,6 +514,25 @@ def rabbitmq_receive():
             return "FAIL. INCORRECT MESSAGE."
         return "FAIL. NO MESSAGE."
     return "FAIL. NO CONNECTION."
+
+
+@app.route("/opensearch/status")
+def opensearch_status():
+    """OpenSearch status endpoint."""
+    if client := get_opensearch_client():
+        try:
+            if not client.indices.exists(index=OPENSEARCH_INDEX):
+                try:
+                    client.indices.create(index=OPENSEARCH_INDEX)
+                except Exception:
+                    # Another unit may have created the index at the same time.
+                    if not client.indices.exists(index=OPENSEARCH_INDEX):
+                        raise
+            client.count(index=OPENSEARCH_INDEX)
+            return "SUCCESS"
+        except Exception:
+            logging.exception("Error querying opensearch")
+    return "FAILURE", 500
 
 
 @app.route("/env")

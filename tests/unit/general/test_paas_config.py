@@ -727,7 +727,13 @@ class TestOpenSearchConfig:
                 {("extra-user-roles",)},
                 id="non admin role",
             ),
+            pytest.param({"extra-user-roles": ""}, {("extra-user-roles",)}, id="empty role"),
             pytest.param({}, {("extra-user-roles",)}, id="no role"),
+            pytest.param(
+                {"extra-user-role": "admin"},
+                {("extra-user-roles",), ("extra-user-role",)},
+                id="misspelled key",
+            ),
             pytest.param(
                 {"extra-user-roles": "admin", "index": "test-index"},
                 {("index",)},

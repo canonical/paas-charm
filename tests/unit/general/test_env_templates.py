@@ -389,7 +389,9 @@ def test_ingress_and_peers_templates(context_factory, flask_base_state):
 
 def test_charm_environment(context_factory, charm_root, django_base_state):
     """Render templates over relation, app and config values into the workload environment."""
-    paas_config = read_paas_config({"oidc": "oauth"}, charm_root(DjangoCharm)).model_copy(
+    paas_config = read_paas_config(
+        {"oidc": "oauth", "opensearch": "opensearch_client"}, charm_root(DjangoCharm)
+    ).model_copy(
         update={
             "env": {
                 "DATABASE_URL": (

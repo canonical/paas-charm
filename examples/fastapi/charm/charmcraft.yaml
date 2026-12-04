@@ -113,6 +113,10 @@ requires:
     interface: http_proxy
     optional: True
     limit: 1
+  opensearch:
+    interface: opensearch_client
+    optional: True
+    limit: 1
 
 resources:
   app-image:

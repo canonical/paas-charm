@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* feat: The `opensearch` relation writes the provider's CA chain to
+  `/tmp/paas-charm/opensearch-ca.pem` in the workload container and passes its path in
+  `OPENSEARCH_TLS_CA_FILE`, for clients that only accept a CA file, such as `opensearch-py`.
+  `OPENSEARCH_TLS_CA` still holds the inline PEM chain.
 * fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
   read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
   variables are removed or updated promptly.
