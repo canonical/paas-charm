@@ -51,10 +51,17 @@ def test_hyphenated_endpoint_config_environment():
     assert env["APP_COMPANY_LOGIN_SCOPES"] == "openid email"
 
 
+def _charm_relation_interfaces(root) -> dict[str, str]:
+    """Read declared requires endpoint-to-interface mappings from charmcraft.yaml."""
+    charmcraft = yaml.safe_load((root / "charmcraft.yaml").read_text(encoding="utf-8"))
+    return {
+        endpoint: meta["interface"] for endpoint, meta in charmcraft.get("requires", {}).items()
+    }
+
+
 def _relation_paas_config(root) -> PaasConfig:
     """Return the example paas-config.yaml with custom relation settings."""
-    interfaces = {"oidc": "oauth", "opensearch": "opensearch_client"}
-    return read_paas_config(interfaces, root).model_copy(
+    return read_paas_config(_charm_relation_interfaces(root), root).model_copy(
         update={
             "relations": {
                 "oidc": OAuthRelationConfig(
@@ -1073,9 +1080,8 @@ class TestOAuthRelationConfig:
         self, request, context_factory, charm_root, base_state, charm, framework, prefix
     ):
         """Update the running workload's redirect and scope settings when OAuth becomes ready."""
-        paas_config = read_paas_config(
-            {"oidc": "oauth", "opensearch": "opensearch_client"}, charm_root(charm)
-        ).model_copy(
+        root = charm_root(charm)
+        paas_config = read_paas_config(_charm_relation_interfaces(root), root).model_copy(
             update={
                 "relations": {
                     "oidc": OAuthRelationConfig(redirect_path="/auth", scopes=["openid", "x"])

@@ -130,6 +130,10 @@ requires:
   ingress:
     interface: ingress
     limit: 1
+  metrics-ingress:
+    interface: ingress
+    optional: True
+    limit: 1
   logging:
     interface: loki_push_api
   postgresql:
