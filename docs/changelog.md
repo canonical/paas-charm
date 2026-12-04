@@ -15,8 +15,6 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ## 2.0.0b4 - 2026-12-04
 
 * feat: Support multiple `ingress` relations in `PaasCharm` with a `port`
@@ -25,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ingress` endpoint as primary for `BASE_URL` and OAuth. The primary `ingress` endpoint always
   uses the application port. Every ingress endpoint strips the path prefix, like the primary
   ingress.
+* fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
+  read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
+  variables are removed or updated promptly.
 * feat: Add an `env` section to `paas-config.yaml` that builds workload environment variables
   from Jinja expressions over `relations`, `config` and `app`, with `default('text')`
   fallbacks. Built-in relation fields are checked at startup.
