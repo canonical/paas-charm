@@ -33,3 +33,9 @@ application to benefit from the entire
 `charm ecosystem <https://charmhub.io/>`_, meaning that the app
 can be connected to a database, e.g. an HA Postgres, observed through a Grafana
 based observability stack, add ingress and much more.
+
+Further reading
+---------------
+
+* Previous: :ref:`Explanation overview <explanation>`
+* Next: :ref:`How the 12-factor principles are applied in rocks and charms <explanation_12_factor_principles_applied>`

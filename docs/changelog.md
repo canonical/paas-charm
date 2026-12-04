@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* docs: Add a "Further reading" section with previous and next links to each
+  Explanation page.
 * fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
   read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
   variables are removed or updated promptly.

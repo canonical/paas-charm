@@ -64,3 +64,9 @@ This is how the 12-Factor principles are applied in the context of rocks and cha
 - **XII. Admin processes.** The 12-Factor project already provides some functionality out of the box for certain one-off
   processes like migration scripts. Other management tasks can be cleanly defined in
   :ref:`Juju Actions <juju:action>`.
+
+Further reading
+---------------
+
+* Previous: :ref:`Juju, charms and rocks <explanation_foundations>`
+* Next: :ref:`The 12-factor ecosystem <explanation_full_lifecycle>`
