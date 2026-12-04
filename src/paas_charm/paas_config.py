@@ -281,12 +281,9 @@ class IngressRelationConfig(RelationConfig):
     Attributes:
         port: Optional override for the port exposed by this ingress relation. Defaults to the
             workload application port.
-        strip_prefix: Whether the ingress provider should strip the path prefix before forwarding
-            requests to the workload.
     """
 
     port: int | None = Field(default=None, gt=0, le=65535)
-    strip_prefix: bool = Field(default=True, alias="strip-prefix")
 
 
 class OAuthRelationConfig(RelationConfig):

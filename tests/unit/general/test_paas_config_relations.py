@@ -179,24 +179,24 @@ class TestIngressRelationConfig:
     """Tests for ingress relation settings in paas-config.yaml."""
 
     def test_defaults(self, tmp_path):
-        """Default to no port override and strip-prefix enabled."""
+        """Default to no port override."""
         (tmp_path / CONFIG_FILE_NAME).write_text(
             yaml.safe_dump({"relations": {"ingress": {}}}),
             encoding="utf-8",
         )
         config = read_paas_config({"ingress": "ingress"}, tmp_path)
         assert config.get_relation_config("ingress", IngressRelationConfig) == (
-            IngressRelationConfig(port=None, strip_prefix=True)
+            IngressRelationConfig(port=None)
         )
 
     def test_valid_multiple_ingresses(self, tmp_path):
-        """Parse port and strip-prefix settings for multiple ingress endpoints."""
+        """Parse port settings for multiple ingress endpoints."""
         (tmp_path / CONFIG_FILE_NAME).write_text(
             yaml.safe_dump(
                 {
                     "relations": {
-                        "ingress": {"port": 8000, "strip-prefix": True},
-                        "metrics-ingress": {"port": 9102, "strip-prefix": False},
+                        "ingress": {"port": 8000},
+                        "metrics-ingress": {"port": 9102},
                     }
                 }
             ),
@@ -207,10 +207,10 @@ class TestIngressRelationConfig:
             tmp_path,
         )
         assert config.get_relation_config("ingress", IngressRelationConfig) == (
-            IngressRelationConfig(port=8000, strip_prefix=True)
+            IngressRelationConfig(port=8000)
         )
         assert config.get_relation_config("metrics-ingress", IngressRelationConfig) == (
-            IngressRelationConfig(port=9102, strip_prefix=False)
+            IngressRelationConfig(port=9102)
         )
 
     @pytest.mark.parametrize(
@@ -220,7 +220,7 @@ class TestIngressRelationConfig:
             pytest.param({"port": 65536}, "less than or equal to 65535", id="port-too-high"),
             pytest.param({"port": "8080"}, "valid integer", id="port-string"),
             pytest.param({"port": True}, "valid integer", id="port-bool"),
-            pytest.param({"strip-prefix": "true"}, "valid boolean", id="strip-prefix-string"),
+            pytest.param({"strip-prefix": True}, "Extra inputs", id="unsupported-strip-prefix"),
             pytest.param({"redirect-https": True}, "Extra inputs", id="unsupported-redirect"),
             pytest.param({"scheme": "https"}, "Extra inputs", id="unsupported-scheme"),
             pytest.param(

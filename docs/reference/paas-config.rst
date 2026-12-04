@@ -108,17 +108,16 @@ Any endpoint declared under ``requires`` with ``interface: ingress`` is managed 
 charm. You can declare multiple ``ingress`` endpoints to expose different ports or
 services from the same charm. The ``ingress`` endpoint is the primary ingress used for
 ``BASE_URL`` and OAuth redirects; additional ingress endpoints do not affect ``BASE_URL``
-or OAuth readiness.
+or OAuth readiness. Every ingress endpoint asks the ingress provider to strip the
+matched path prefix before forwarding requests, like the primary ingress.
 
 .. code-block:: yaml
 
     relations:
       ingress:
         port: 8000
-        strip-prefix: true
       metrics-ingress:
         port: 9102
-        strip-prefix: false
 
 .. list-table::
    :header-rows: 1
@@ -132,11 +131,6 @@ or OAuth readiness.
      - Workload application port
      - Port exposed by this ingress relation (between 1 and 65535). When the relation is
        established, the charm also opens this TCP port on the unit.
-   * - ``strip-prefix``
-     - Boolean
-     - ``true``
-     - Whether the ingress provider should strip the matched path prefix before forwarding
-       requests to the workload.
 
 OAuth endpoints
 ~~~~~~~~~~~~~~~

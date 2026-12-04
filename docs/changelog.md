@@ -19,10 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 2.0b4 - 2026-12-03
 
-* feat: Support multiple `ingress` relations in `PaasCharm` with per-endpoint `port` and
-  `strip-prefix` settings under `relations.<endpoint>` in `paas-config.yaml`, opening
-  configured TCP ports on the unit for related ingress endpoints while keeping the `ingress`
-  endpoint as primary for `BASE_URL` and OAuth.
+* feat: Support multiple `ingress` relations in `PaasCharm` with a per-endpoint `port`
+  setting under `relations.<endpoint>` in `paas-config.yaml`, opening configured TCP ports on
+  the unit for related ingress endpoints while keeping the `ingress` endpoint as primary for
+  `BASE_URL` and OAuth. Every ingress endpoint strips the path prefix, like the primary
+  ingress.
 * feat: Add an `env` section to `paas-config.yaml` that builds workload environment variables
   from Jinja expressions over `relations`, `config` and `app`, with `default('text')`
   fallbacks. Built-in relation fields are checked at startup.

@@ -331,7 +331,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 self,
                 relation_name=endpoint_name,
                 port=port,
-                strip_prefix=ingress_config.strip_prefix,
+                strip_prefix=True,
             )
             self.framework.observe(requirer.on.ready, self._reconcile_without_migrations)
             self.framework.observe(requirer.on.revoked, self._reconcile_without_migrations)
