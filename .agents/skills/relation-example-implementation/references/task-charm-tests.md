@@ -3,15 +3,32 @@
 Write `ops.testing` tests that run each target framework's example charm with the relation. They
 check that relation events lead to the right status and workload environment, without Juju.
 
-Paths that you may edit: `tests/unit/`. You're the only task that runs tox now.
+Paths that you may edit: `tests/unit/`, only for the plan's `charm_tests` and the tests that the change breaks. You're the only task that runs tox now.
 
 Attempt limit: 2 failed attempts at the same failure, then return `blocked` (`worker.md`). The main agent counts the attempts across workers and stops after 10.
 
-## 1. Where the tests go
+## 1. What to write
 
-- **Generic frameworks** (Flask, Django, FastAPI, Go, ExpressJS): add one test per behavior to
-  `tests/unit/general/test_integrations.py`, parametrized over the target charm classes, like
-  `test_smtp_relation`:
+Write exactly the cases in the plan's `charm_tests`, which the user approved. Each entry names a
+test as `<file>::<function>`, and either:
+
+- `id`: add a `pytest.param(..., id="<id>")` case to that existing parametrized test. Follow the
+  neighbouring cases. For example, a built-in relation's environment goes to
+  `test_custom_relation_environments` in `tests/unit/general/test_integrations.py`:
+
+  ```python
+  pytest.param(
+      OpenSearchRelation._generate_opensearch_env(
+          PaaSOpenSearchRelationData.model_validate({...})
+      ),
+      {"OPENSEARCH_ENDPOINTS": ..., ...},
+      id="OpenSearch",
+  ),
+  ```
+
+- `behavior`: write that new test, for a behavior that is special to the relation. For generic
+  frameworks, put it in `tests/unit/general/test_integrations.py`, parametrized over the charm
+  classes like `test_smtp_relation`:
 
   ```python
   @pytest.mark.parametrize(
@@ -24,7 +41,7 @@ Attempt limit: 2 failed attempts at the same failure, then return `blocked` (`wo
           pytest.param(ExpressJSCharm, "expressjs", id="expressjs"),
       ],
   )
-  def test_<relation>_relation(charm_type, framework, context_factory, framework_state_factory):
+  def test_<relation>_<behavior>(charm_type, framework, context_factory, framework_state_factory):
       """
       arrange: ...
       act: ...
@@ -45,48 +62,54 @@ Attempt limit: 2 failed attempts at the same failure, then return `blocked` (`wo
   `framework_state_factory(charm_type)` returns a fresh state dictionary with `leader`, `secrets`,
   `relations` (peers, plus PostgreSQL for the frameworks that require it), `containers`, `config`
   and `model`. Append to it.
-- **Spring Boot:** add tests to `tests/unit/springboot/test_integrations.py` with the
-  `springboot_context` and `base_state` fixtures. The service is `spring-boot`. Also test the static
-  `_generate_<relation>_env` directly, and add the relation to
-  `test_integration_mappers_without_relation_data`.
-- Leave the relation class's own unit tests, `tests/unit/general/test_<relation>.py`, alone unless
-  the class changed. Here, test the wiring through the charm: events, status and the workload
-  environment.
 
-## 2. Cases to cover
+Spring Boot has its own entries, in `tests/unit/springboot/test_integrations.py`, as section 2
+describes.
 
-Skip the cases that don't apply to the relation. For generic frameworks, parametrize each case over
-the charm classes instead of writing one test per framework.
+Don't add other tests. If you find a behavior that no planned case covers and that you think
+needs a test, return `needs-decision` with the case that you propose, instead of writing it.
 
-1. **Names (Spring Boot):** `_generate_<relation>_env` turns full relation data into exactly the
-   expected properties, and returns nothing without data.
-2. **Ready relation:** with complete provider data, the charm is active and the workload
-   environment has exactly the expected variables. Filter the environment by the relation's prefix
-   and compare whole dictionaries, so that extra or missing variables fail. Parametrize the
-   optional provider fields, present and absent.
-3. **Request:** if the relation sends something, such as settings from `paas-config.yaml`, run
-   `relation_created` on the leader and check that the local app data bag holds exactly that.
-4. **Data in steps:** if the provider shares its data in several events, such as credentials first
-   and the CA later, the charm stays blocked with the relation's message until the data is
-   complete, then becomes active with the variables.
-5. **Changed data:** new remote data updates the variables.
-6. **Broken relation:** after `relation_broken`, the charm stays active and the variables are gone.
-7. **Migrations:** if an event reruns migrations, such as a created database or index, migrations
-   run again with the new variables. Mount `/tmp/paas-charm` so that the migration status survives
-   between events. `test_migrations_run_second_time_s3_integrated` and
-   `test_opensearch_integration_reruns_migrations_when_index_created` show how.
-8. **Settings, when the relation reads `paas-config.yaml`:**
-   - No file, and a file without the section: the charm fails to start with `PaasConfigError`.
-   - One case per validation rule: an empty value, a value that isn't allowed, a missing key, a
-     misspelled key such as `_` for `-`, and an unknown key. Each fails with a `PaasConfigError`
-     that names the setting.
-9. **Invalid provider data:** the charm is blocked with a message that names the relation, if the
-   class validates the data, as SMTP's does.
-10. **No relation:** the charm is active and has none of the variables, like
-    `test_smtp_not_activated`.
-11. **Registration:** `test_builtin_relations` lists the class.
+You may also fix existing tests that the examples' change breaks, such as a test that reads an
+example's `paas-config.yaml` with its own `relation_interfaces`. Say so in `deviations`.
 
-## 3. paas-config.yaml in tests
+## 2. Spring Boot
+
+Spring Boot doesn't share the generic tests. Its charm sets Spring properties instead of the
+generic variables, through its own subclass (`Spring<Name>Relation` in
+`src/paas_charm/springboot/charm.py`) or its own mapper, and
+`tests/unit/springboot/test_integrations.py` has no relation-common parametrized test like
+`test_custom_relation_environments`. So when Spring Boot is a target, it gets tests of its own for
+the same things that the generic frameworks' entries cover. The plan lists them in `charm_tests`
+like the others:
+
+| What the generic frameworks cover with | Spring Boot test |
+| --- | --- |
+| a case in `test_custom_relation_environments` or `test_generate_integration_environments` | `test_<relation>_environment`: the subclass's `_generate_<relation>_env`, or the mapper, turns full relation data into exactly the expected properties. Also add the relation to `test_integration_mappers_without_relation_data`: no data gives no properties |
+| the charm wiring that every built-in relation shares, tested through other relations | `test_<relation>_integration`: with a ready relation, the charm is active and the `spring-boot` service has exactly the relation's properties. Parametrize the optional provider fields, present and absent |
+| a `behavior` entry, such as the CA arriving after the credentials | the same behavior, as `test_<relation>_integration_<behavior>` |
+
+The relation's settings in `paas-config.yaml` and its own class are framework-independent; their
+cases in `test_paas_config.py` and `tests/unit/general/test_<relation>.py` cover Spring Boot too.
+
+Use the `springboot_context` and `base_state` fixtures; `base_state` is a fresh state dictionary
+like `framework_state_factory`'s. Read the properties with a small helper, as
+`_opensearch_properties` does, and compare whole dictionaries. Before writing, check what the file
+has already: a relation that Spring Boot supported first may have all of these.
+
+## 3. Behaviors that may be special
+
+For reference when a `behavior` entry names one:
+
+- **Data in steps:** the provider shares its data in several events, such as credentials first
+  and the CA later. The charm stays blocked with the relation's message until the data is
+  complete, then becomes active with the variables.
+- **Migrations:** an event reruns migrations, such as a created database or index. Mount
+  `/tmp/paas-charm` so that the migration status survives between events.
+  `test_migrations_run_second_time_s3_integrated` shows how.
+- **Request:** the relation sends something, such as settings from `paas-config.yaml`. Run
+  `relation_created` on the leader and check the local app data bag.
+
+## 4. paas-config.yaml in tests
 
 `context_factory(charm_type, ...)` controls what the charm reads:
 
@@ -110,7 +133,7 @@ the charm classes instead of writing one test per framework.
 - Keep the `conftest.py` changes small. Return `needs-decision` before adding fixture parameters or
   refactoring existing tests.
 
-## 4. ops.testing tips
+## 5. ops.testing tips
 
 - **Provider secrets:** add `testing.Secret(tracked_content={...})` to the state's `secrets`, and
   put the secret IDs in `remote_app_data` under the keys that the requirer library reads.
@@ -127,13 +150,12 @@ the charm classes instead of writing one test per framework.
 - **Commands in the workload:** declare `testing.Exec(command)` in the container's `execs`, and
   read `context.exec_history["app"]`.
 
-## 5. Run
+## 6. Run
 
 Run the new tests first, then the whole suite. Coverage must stay at 90% or more:
 
 ```bash
-tox -e unit -- tests/unit/general/test_integrations.py -k <relation>
-tox -e unit -- tests/unit/springboot/test_integrations.py -k <relation>
+tox -e unit -- <each file in charm_tests>
 tox -e unit
 ```
 
@@ -159,5 +181,5 @@ Style:
 
 ## Report
 
-- `tests`: for each new test, its ID, its frameworks, and the arrange, act and assert lines of its
-  docstring.
+- `tests`: for each `charm_tests` entry, the test ID with its new case, and for a new test, its
+  frameworks and the arrange, act and assert lines of its docstring.

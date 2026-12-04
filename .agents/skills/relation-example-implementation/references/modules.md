@@ -23,8 +23,12 @@
    such as `tox.ini`.
 2. Review the list. Add the modules that the rules can't see, such as the ones that check a setting
    that packing `paas-config.yaml` turned on: Prometheus, Loki and logging. The framework workers
-   reported those settings. Show the list with the estimate, and ask the user to approve it with the
-   question tool. Then run `check_progress.py --relation <relation> --mark modules`.
+   reported those settings. When the change only adds an optional relation and a route to the
+   examples, also offer a smoke set: one module per changed framework that deploys its example
+   (such as `django/test_django.py`, `flask/test_charm.py`, `go/test_go.py`) plus
+   `general/test_config.py`, about an hour instead of several. Show the list with the estimate, and
+   ask the user to approve it with the question tool. Then run `check_progress.py --relation
+   <relation> --mark modules`.
 3. Build and run, with the shell tool's `timeout` set to 0, or in the background:
 
    ```bash

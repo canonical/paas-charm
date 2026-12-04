@@ -13,6 +13,10 @@ You change no files.
    sets, so that Spring configures the client.
 3. Take the latest stable release that supports the runtime and the provider's server version.
    Check that the version exists in its registry: PyPI, the Go module proxy, npm or Maven Central.
+   The sample app's manifest can pin the runtime lower than the card: check the release's own
+   requirement against it, such as the `go` directive in the module's `go.mod` against the sample
+   app's `go.mod`, and `requires_python` or `engines`. Take the latest release that fits without
+   raising the sample app's runtime, and name the newer releases that don't fit in `rejected`.
 4. Note how the client gets each value: endpoints, credentials and the TLS CA. Note the values that
    the charm doesn't pass, which the sample app hard-codes, and any known startup problem, such as
    Spring Boot auto-configuration that must be excluded.

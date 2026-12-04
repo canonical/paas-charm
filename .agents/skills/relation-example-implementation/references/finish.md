@@ -2,9 +2,11 @@
 
 ## Changelog
 
-Add entries under `## [Unreleased]` in `docs/changelog.md`; `CHANGELOG.md` links to it.
+Example charms, sample apps and tests don't need a changelog entry. Add entries under
+`## [Unreleased]` in `docs/changelog.md` only for changes to what paas-charm ships, such as a
+registration in `src/paas_charm` or a fix of the library; `CHANGELOG.md` links to it.
 
-- Use `feat:` for what charm authors gain, `fix:` for fixes such as packing `paas-config.yaml`, and `chore:` for example and test changes.
+- Use `feat:` for what charm authors gain, and `fix:` for fixes.
 - Match the file's line width.
 - The docs spelling check uses `docs/.custom_wordlist.txt`. Put product names in backticks, or add them to that file.
 
@@ -15,7 +17,7 @@ Add entries under `## [Unreleased]` in `docs/changelog.md`; `CHANGELOG.md` links
 - [ ] The relation's Juju-level module passes in the VM for every target framework.
 - [ ] The approved affected modules pass, or each failure has evidence that the change didn't cause it.
 - [ ] `spread.yaml` has the `PRE_SCRIPT` if the provider needs host setup.
-- [ ] `docs/changelog.md` has the entries.
+- [ ] `docs/changelog.md` has the entries, if paas-charm itself changed.
 
 Then run `check_progress.py --relation <relation> --mark report`.
 

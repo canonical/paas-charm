@@ -18,7 +18,10 @@ in its card, `<skill-dir>/references/frameworks/<framework>.md`. `<endpoint>` is
 `endpoint`. Use this shape:
 
 ```python
-import time
+# Copyright <year> Canonical Ltd.
+# See LICENSE file for licensing details.
+
+"""Integration tests for the <Provider> integration."""
 
 import jubilant
 import pytest
@@ -26,27 +29,6 @@ import requests
 
 from tests.integration.helpers import relation_exists
 from tests.integration.types import App
-
-STATUS_TIMEOUT = 10 * 60
-
-
-def _get_status_when_ready(
-    juju: jubilant.Juju, app_name: str, port: int
-) -> requests.Response | None:
-    """Poll the app's status endpoint until it answers SUCCESS, and return the last response."""
-    deadline = time.monotonic() + STATUS_TIMEOUT
-    response = None
-    while time.monotonic() < deadline:
-        address = juju.status().apps[app_name].units[f"{app_name}/0"].address
-        try:
-            response = requests.get(f"http://{address}:{port}<endpoint>", timeout=10)
-        except requests.RequestException:
-            response = None
-        else:
-            if response.status_code == 200 and response.text == "SUCCESS":
-                return response
-        time.sleep(10)
-    return response
 
 
 @pytest.mark.parametrize(
@@ -66,6 +48,7 @@ def test_<relation>_integration(
     port: int,
     request: pytest.FixtureRequest,
     <provider>_app: App,
+    session_with_retry: requests.Session,
 ):
     """
     arrange: deploy the 12-factor charm and the provider.
@@ -73,15 +56,19 @@ def test_<relation>_integration(
     assert: the application can use the provider.
     """
     app = request.getfixturevalue(app_fixture)
+
     try:
         juju.integrate(f"{app.name}:<relation>", <provider>_app.name)
         juju.wait(
-            lambda status: relation_exists(status, app.name, "<relation>", <provider>_app.name),
+            lambda status: relation_exists(status, app.name, "<relation>", <provider>_app.name)
+            and jubilant.all_active(status, app.name),
             timeout=10 * 60,
             delay=10,
         )
-        response = _get_status_when_ready(juju, app.name, port)
-        assert response is not None, f"{app.name} didn't answer on <endpoint>"
+        status = juju.status()
+        unit_ip = status.apps[app.name].units[app.name + "/0"].address
+
+        response = session_with_retry.get(f"http://{unit_ip}:{port}<endpoint>", timeout=10)
         assert response.status_code == 200
         assert response.text == "SUCCESS"
     finally:
@@ -90,17 +77,15 @@ def test_<relation>_integration(
 
 Why each part is there:
 
+- The copyright header and module docstring are required for every Python file (`AGENTS.md`).
 - `request.getfixturevalue` deploys only the case's app. App fixtures are module-scoped, so each
   app is deployed once per module.
-- The wait for `relation_exists` only shows that Juju created the relation. The app stays active
-  from before, and the charm gets the provider's data later: a provider in another controller,
-  such as a machine charm on LXD, can run its relation hooks only at its next `update-status`
-  hook, up to 5 minutes later.
-- `_get_status_when_ready` polls for up to 10 minutes, and reads the unit's address on every try.
-  While the data arrives in steps, the charm stops the workload, so requests are refused, then
-  restarts it with the new environment. Spring Boot takes about 12 seconds to start. A single
-  request with retries, such as `session_with_retry` with about 2.5 minutes of retries, fails
-  whenever the provider is late.
+- The wait combines `relation_exists` with `jubilant.all_active` on the app, so the request goes
+  out only after Juju created the relation and the charm settled with the provider's data.
+- `session_with_retry` (function-scoped, in `tests/integration/conftest.py`) retries refused
+  connections and 404/5xx answers with backoff, which covers the workload restart that follows
+  the new environment. Spring Boot takes about 12 seconds to start.
+- Read the unit address after the wait, not before: it can change while the charm restarts.
 - Every case runs the same asserts on the status endpoint. Don't add framework-specific asserts,
   such as a branch on `app_fixture` or a check of `/env`, `/environ` or Spring Boot properties.
   The charm-level tests check each framework's variables and properties. If the module has
@@ -149,7 +134,7 @@ def deploy_opensearch_fixture(juju: jubilant.Juju, lxd_controller, lxd_model) ->
         else:
             juju.deploy("self-signed-certificates", channel="1/stable")
             juju.deploy(opensearch, channel="2/stable", base="ubuntu@22.04")
-            juju.integrate(opensearch, "self-signed-certificates")
+            juju.integrate(f"{opensearch}:certificates", "self-signed-certificates:certificates")
             juju.cli("offer", f"{opensearch}:opensearch-client", include_model=False)
             juju.wait(
                 lambda status: jubilant.all_active(status, opensearch, "self-signed-certificates"),

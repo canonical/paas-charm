@@ -19,12 +19,19 @@ Attempt limit: 2 failed attempts at the same failure, then return `blocked` (`wo
 - The Snap Store is occasionally unavailable, and `tox -e unit` or `tox -e lint` fails in
   `sudo snap install charmcraft`. It isn't a failure of the change, and it doesn't count as an
   attempt. Stop and return `snap-store-unavailable`, as `worker.md` says.
+- `codespell` flags words in `test-logs/`, which git ignores and the change doesn't include. Run it
+  with `--skip ./test-logs`.
+- A test that reads an example's `paas-config.yaml` with its own `relation_interfaces`, such as
+  `tests/unit/general/test_env_templates.py`, fails with `PaasConfigError` once the example has
+  the new section. Add the relation's endpoint and interface to the mapping that the test passes.
 
 ## Without sudo
 
-The `unit` and `lint` environments start with `sudo snap install charmcraft`. When sudo isn't
+The `unit` and `lint` environments start with `sudo snap install charmcraft`, which needs a
+terminal for the password in an agent's shell (`sudo: A terminal is required`). When sudo isn't
 available, create the environments with `tox -e unit --notest` and `tox -e lint --notest`, run the
-tools directly, and say in `checks` that tox itself didn't run:
+tools directly, and say in `checks` that tox itself didn't run. `tox -e fmt` and `tox -e static`
+don't need sudo:
 
 ```bash
 PYTHONPATH=.:examples/flask/charm/src:examples/flask/charm/lib:src \

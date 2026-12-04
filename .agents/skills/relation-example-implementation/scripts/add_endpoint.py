@@ -10,8 +10,9 @@ For each framework, it edits examples/<framework>/charm:
 - charmcraft.yaml: adds requires.<relation> with the interface, optional: True and
   limit: 1, adds the charm library to charm-libs, and, when it adds a
   paas-config.yaml section, adds a `config` part that packs paas-config.yaml.
-- paas-config.yaml: appends the relation's section when the file lacks it, and
-  creates the file if needed.
+- paas-config.yaml: adds the relation's section when the file lacks it, and
+  creates the file if needed. When the file has a top-level key of the section
+  already, such as `relations`, it adds the missing children under that key.
 
 The values come from the options, otherwise from the plan file
 build/relation-example/<relation>.yaml: interface, limit, charm_lib, and
@@ -31,6 +32,7 @@ import argparse
 import copy
 import datetime
 import difflib
+import json
 import re
 import subprocess  # nosec B404
 import sys
@@ -46,8 +48,9 @@ yaml = cp.yaml
 KEY_LINE = re.compile(r"^(?P<indent>\s*)(?P<key>[^\s#:'\"-][^:]*?):(\s|$)")
 LIB_LINE = re.compile(r"^(?P<prefix>\s*)- lib:\s*(?P<lib>\S+)\s*$")
 VALIDATOR = """
-import pathlib, sys, types
+import json, pathlib, sys, types
 src, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+relation_interfaces = json.loads(sys.argv[3])
 package = types.ModuleType("paas_charm")
 package.__path__ = [str(src / "paas_charm")]
 sys.modules["paas_charm"] = package
@@ -57,7 +60,7 @@ except ImportError as exc:
     print(f"cannot import paas_charm.paas_config: {exc}")
     sys.exit(3)
 try:
-    read_paas_config(root)
+    read_paas_config(relation_interfaces, root)
 except Exception as exc:
     print(exc)
     sys.exit(1)
@@ -224,15 +227,29 @@ def section_text(plan: dict, framework: str, path: str | None) -> str | None:
     return section or None
 
 
-def validate_paas_config(repo: Path, text: str) -> str:
-    """Validate paas-config.yaml with paas-charm's model, and return a note."""
+def validate_paas_config(repo: Path, text: str, requires: dict | None) -> str:
+    """Validate paas-config.yaml with paas-charm's model, and return a note.
+
+    The model checks each relation section against the interface of the declared endpoint, so
+    it needs the charm's requires.
+    """
+    relation_interfaces = {
+        name: (meta or {}).get("interface") for name, meta in (requires or {}).items()
+    }
     python = repo / ".tox/unit/bin/python"
     if not python.exists():
         return "PaasConfig check skipped: .tox/unit doesn't exist"
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "paas-config.yaml").write_text(text, encoding="utf-8")
         result = subprocess.run(  # nosec B603
-            [str(python), "-c", VALIDATOR, str(repo / "src"), tmp],
+            [
+                str(python),
+                "-c",
+                VALIDATOR,
+                str(repo / "src"),
+                tmp,
+                json.dumps(relation_interfaces),
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -300,25 +317,54 @@ def declare_charm_lib(edit: CharmEdit, charm_lib: str) -> None:
     edit.notes.append(note)
 
 
+def insert_children(lines: list[str], key: str, children: dict) -> list[str]:
+    """Return the lines with new keys added at the end of a top-level mapping block."""
+    block = find_block(lines, key)
+    if block is None:
+        raise EditError(f"paas-config.yaml has no top-level {key} block")
+    start, end = block
+    indent, _ = child_keys(lines, start, end)
+    dumped = yaml.safe_dump(children, sort_keys=False).rstrip("\n").split("\n")
+    return lines[:end] + [f"{' ' * indent}{line}" for line in dumped] + lines[end:]
+
+
 def append_section(
     edit: CharmEdit, repo: Path, old_config: str | None, section: str
 ) -> str | None:
-    """Plan the paas-config.yaml section and its packing, and return the file's new text."""
+    """Plan the paas-config.yaml section and its packing, and return the file's new text.
+
+    A top-level key that the file has already, such as `relations`, is merged one level down:
+    the missing children are added at the end of its block, and existing ones are left as they
+    are.
+    """
     section_data = yaml.safe_load(section)
     if not isinstance(section_data, dict) or not section_data:
         raise EditError("the paas-config.yaml section isn't a YAML mapping")
     current = yaml.safe_load(old_config or "") or {}
-    present = [key for key in section_data if key in current]
+    expected = copy.deepcopy(current)
+    appended: dict = {}
+    nested: dict = {}
+    differ: list[str] = []
+    for key, value in section_data.items():
+        if key not in current:
+            appended[key] = value
+            expected[key] = value
+        elif isinstance(value, dict) and isinstance(current[key], dict):
+            missing = {child: data for child, data in value.items() if child not in current[key]}
+            differ += [
+                f"{key}.{child}"
+                for child, data in value.items()
+                if child in current[key] and current[key][child] != data
+            ]
+            if missing:
+                nested[key] = missing
+                expected[key] = {**current[key], **missing}
+        elif current[key] != value:
+            differ.append(key)
+    if differ:
+        edit.notes.append(f"paas-config.yaml has other values for {', '.join(differ)}; left as is")
     new_config = old_config
-    if len(present) == len(section_data):
-        differs = any(current[key] != section_data[key] for key in section_data)
-        edit.notes.append(
-            "paas-config.yaml has the section already"
-            + (", with other values; left as it is" if differs else "")
-        )
-    elif present:
-        raise EditError(f"paas-config.yaml has only part of the section: {present}")
-    else:
+    if appended or nested:
         if old_config is None:
             year = datetime.date.today().year
             new_config = (
@@ -326,11 +372,22 @@ def append_section(
             )
         else:
             new_config = old_config if old_config.endswith("\n") else old_config + "\n"
-        new_config += section if section.endswith("\n") else section + "\n"
-        if yaml.safe_load(new_config) != {**current, **section_data}:
-            raise EditError("appending the section changed other settings")
-        edit.notes.append(f"added the {', '.join(section_data)} section to paas-config.yaml")
-        edit.notes.append(validate_paas_config(repo, new_config))
+        lines = new_config.split("\n")
+        for key, children in nested.items():
+            lines = insert_children(lines, key, children)
+        new_config = "\n".join(lines)
+        if appended:
+            new_config += yaml.safe_dump(appended, sort_keys=False)
+        if yaml.safe_load(new_config) != expected:
+            raise EditError("adding the section changed other settings")
+        added = [
+            *appended,
+            *(f"{key}.{child}" for key, value in nested.items() for child in value),
+        ]
+        edit.notes.append(f"added {', '.join(added)} to paas-config.yaml")
+        edit.notes.append(validate_paas_config(repo, new_config, edit.expected.get("requires")))
+    elif not differ:
+        edit.notes.append("paas-config.yaml has the section already")
     if not cp.packs_paas_config(edit.expected):
         edit.lines = add_config_part(edit.lines)
         edit.expected.setdefault("parts", {})["config"] = {

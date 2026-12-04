@@ -19,16 +19,11 @@ compatibility: >
   tox, and multipass for the Juju-level tests, in a VM with 16 GB of RAM and a
   100 GB disk.
 metadata:
-  author: Chang-Yu Huang
   version: "0.5.0"
   summary: >-
     Add a paas-charm relation to the framework example charms and sample apps,
     with OpenCode subagents for each framework, the tests and the VM runs.
   tags:
-    - canonical
-    - paas-charm
-    - 12-factor
-    - juju
     - relations
     - integration-tests
 ---
@@ -63,7 +58,6 @@ the workers.
 - At each checkpoint, show what you found or changed, ask with the question tool, and wait. Between checkpoints, keep going.
 - Ask the user the questions that workers return, several at once.
 - Keep the change small. Don't refactor existing code or tests unless the user agrees.
-- The user may leave review comments in files. Apply the ones that give instructions. Answer the ones that ask questions, and propose changes instead of making them. Remove comments only when asked, or after every task is done.
 - Don't commit, push or open a pull request unless asked. When asked, follow `AGENTS.md`: signed commits with the CLA sign-off, and draft pull requests only.
 
 ## The loop
@@ -87,7 +81,7 @@ The briefs are in `references/`.
 
 | Task | Who | Brief | Checkpoint |
 | --- | --- | --- | --- |
-| `plan` | you, with library research workers | `plan.md` | the user approves the plan |
+| `plan` | you, with library research workers | `plan.md` | the user approves the plan and its `charm_tests` |
 | `register` | you | `plan.md` | the user approves the registration |
 | `framework:<pilot>` | one worker | `task-framework.md` and the framework's card | none |
 | `pilot-review` | you | none | the user approves the pilot's diff as the pattern |
@@ -107,7 +101,9 @@ Record what the tree can't show with `check_progress.py --relation <relation> --
 - `checks`, `new-module` and `affected`, when they pass. These marks hold only for the tree that passed: a later code change reopens the task.
 - `report`, when you've reported.
 
-At `review`, show one row per framework (registration, names, client library, endpoint and `paas-config.yaml`), and the new tests with their arrange, act and assert lines.
+At `review`, show the `charm_tests` cases as written, with the arrange, act and assert lines of any new test.
+
+A worker may change code after a task that holds only for its tree, such as the VM worker fixing a fixture after `checks`. The progress check then reopens that task and the ones after it. Rerun the reopened checks yourself when no worker runs, such as lint and the unit tests on the changed files, then mark the tasks again; ask the user again only for a checkpoint whose subject changed.
 
 ### Dependencies
 
@@ -219,7 +215,7 @@ refresh. A worker returns `snap-store-unavailable` for it, and you see the same 
 
 ## Stop conditions
 
-- The Snap Store is unavailable (see above).
+- The Snap Store is unavailable.
 - No relation name: ask "Please provide the relation name that you want to include in examples."
 - No implementation, or its unit tests fail (`plan`).
 - An existing Spring Boot class uses names that differ from the plan's. The springboot worker returns it.

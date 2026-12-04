@@ -33,7 +33,8 @@ the relation (from the progress check).
 
 Run the relation's unit tests: `tests/unit/general/test_<name>.py`, plus
 `tests/unit/general/test_paas_config.py` if it has settings. Stop if there's no implementation, or
-if the tests fail.
+if the tests fail. `tox -e unit` needs sudo; without it, run pytest directly as "Without sudo" in
+`references/task-checks.md` shows.
 
 ### Check the sample apps' endpoints
 
@@ -77,11 +78,39 @@ pilot's worker runs first, the user reviews its work, and the other framework wo
 their reference. Leave `pilot` empty when there's only one target, or when a generic target has a
 reviewed implementation already; pass that one as the reference instead.
 
+### Advise the charm-level tests
+
+The relation's own module (`tests/unit/general/test_<name>.py`) and `test_paas_config.py` already
+test the relation class and its settings, and the charm wiring that every built-in relation shares
+is tested once, through other relations. Don't plan a new test per framework for what those cover.
+Instead:
+
+1. Read the parametrized tests that list relations in `tests/unit/general/test_integrations.py`,
+   and propose a new case in each one that fits:
+   - `test_custom_relation_environments` for a built-in relation: the `_generate_<name>_env`
+     output, with and without the optional provider fields.
+   - `test_generate_integration_environments` for a wired relation: its `IntegrationsState` field.
+2. Read the relation's own tests and `TestXxxConfig` in `test_paas_config.py`, and propose the
+   missing cases there as new parameters, such as an empty value or a misspelled key.
+3. Propose a new test only for a behavior that is special to the relation and that no other test
+   covers, such as a provider that shares its CA after the credentials. Say why no existing test
+   covers it.
+4. Spring Boot, when it's a target: its test file has no relation-common tests, so propose the
+   Spring Boot tests that cover the same things as the generic entries, as section 2 of
+   `references/task-charm-tests.md` describes: the properties (`test_<relation>_environment` and
+   a case in `test_integration_mappers_without_relation_data`), a ready relation through the charm
+   (`test_<relation>_integration`), and each `behavior` entry. Leave out the ones that the file
+   has already.
+
+Write the list in the plan's `charm_tests`, one entry per case: the test as `<file>::<function>`,
+the `id` of a new parameter, or `behavior` for a new test. Show it with the plan, and ask the user
+to approve it. The `charm-tests` task is done when every entry is in the tree.
+
 ### Write the plan file
 
 Write `build/relation-example/<relation>.yaml`; git ignores `build/`. Workers read it. The progress
-check reads `frameworks`, `endpoint`, `pilot`, `pypi_requirer`, `provider.host_setup` and
-`juju_test.module` from it. For example:
+check reads `base`, `frameworks`, `endpoint`, `pilot`, `pypi_requirer`, `provider.host_setup`,
+`charm_tests` and `juju_test.module` from it. For example:
 
 ```yaml
 relation: opensearch
@@ -97,9 +126,9 @@ variables:                   # what the charm sets for the generic frameworks
   OPENSEARCH_ENDPOINTS: comma-separated host:port pairs
   OPENSEARCH_TLS_CA: the PEM of the CA; optional
 paas_config: |               # the default section; null when the relation has no settings
-  opensearch:
-    index: <index>
-    extra-user-roles: admin
+  relations:                 # relation settings go under the top-level relations key
+    opensearch:
+      extra-user-roles: admin
 check: count the documents of the index in OPENSEARCH_INDEX
 provider:
   charm: opensearch
@@ -118,14 +147,27 @@ frameworks:                  # one entry per target
   flask:
     client: opensearch-py==3.1.0
     paas_config: |           # overrides the default section
-      opensearch:
-        index: flask-k8s
-        extra-user-roles: admin
+      relations:
+        opensearch:
+          extra-user-roles: admin
     notes: ""
   springboot:
     client: org.opensearch.client:spring-data-opensearch-starter:1.8.1
     properties:              # the Spring Boot properties that the charm sets
       opensearch.uris: https URIs from the endpoints
+charm_tests:                 # approved by the user; see "Advise the charm-level tests"
+  - test: tests/unit/general/test_integrations.py::test_custom_relation_environments
+    id: OpenSearch
+  - test: tests/unit/general/test_paas_config.py::test_invalid_config
+    id: misspelled key
+  - test: tests/unit/general/test_integrations.py::test_opensearch_relation_when_ca_arrives_later
+    behavior: the provider shares the CA after the credentials
+  - test: tests/unit/springboot/test_integrations.py::test_opensearch_environment
+    behavior: the Spring properties from full relation data
+  - test: tests/unit/springboot/test_integrations.py::test_opensearch_integration
+    behavior: a ready relation sets exactly the Spring properties
+  - test: tests/unit/springboot/test_integrations.py::test_opensearch_integration_when_ca_arrives_later
+    behavior: the provider shares the CA after the credentials
 juju_test:
   module: tests/integration/integrations/test_opensearch.py
   juju4: false               # true to add the module to the Juju 4 suite in spread.yaml
@@ -133,8 +175,8 @@ juju_test:
 
 ### Present the plan
 
-Show one row per framework. Below the table, give the provider, its channel and companions, and
-any host setup. Ask the user to approve it with the question tool.
+Show one row per framework. Below the table, give the provider, its channel and companions, any
+host setup, and the `charm_tests` list with one line per case. Ask the user to approve it with the question tool.
 
 | Framework | Registration change | Variables or properties | Client library and version | Endpoint | `paas-config.yaml` section |
 | --- | --- | --- | --- | --- | --- |

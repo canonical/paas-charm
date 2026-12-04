@@ -44,7 +44,12 @@ at a time. Run `vm.sh wait` with the shell tool's `timeout` set to 0.
 - The VM differs from CI, which runs most modules on Juju 3.6:
   - The `rabbitmq-server` machine charm's install hook calls `leader-get`, which Juju 4 removed.
   - The Django `allowed-host` case expects the model to be named `testing`. Rerun it with
-    `--model testing`.
+    `vm.sh run --model testing -- "<module> -k allowed-host"`. A `--model` inside the quoted
+    pytest arguments has no effect, because `vm.sh run` adds its own `--model` last.
+  - Every case of a module errors in setup at once with `juju ... returned non-zero exit status
+    46` and `transient scope not created in 10s`: snapd failed to start the `juju` command, before
+    Juju was reached. Rerun the module alone; it's environment if the rerun gets past setup.
+  - Charmhub requests fail with `connection reset by peer`: a network blip. Rerun.
   - The disk is full, or the storage capacity for new volumes is low. `vm.sh info` shows both.
   - A snap auto-refresh restarted Kubernetes or LXD during the run: `vm.sh exec 'snap changes'`.
 - Modules whose provider runs in another controller, such as a machine charm on LXD, can see the

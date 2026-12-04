@@ -522,6 +522,26 @@ def find_charm_level_tests(repo: Path, framework: Framework, relation: str) -> l
     return found
 
 
+def missing_charm_tests(repo: Path, planned: list) -> list[str]:
+    """Return the plan's charm-level test cases that the tree doesn't have.
+
+    Each entry names a test as `<file>::<function>`, and optionally the `id` of the case that
+    the change adds to the function's parameters.
+    """
+    missing = []
+    for entry in planned or []:
+        target = str(entry.get("test", "")) if isinstance(entry, dict) else str(entry)
+        file_name, _, function = target.partition("::")
+        path = repo / file_name
+        text = path.read_text(encoding="utf-8") if file_name and path.is_file() else ""
+        case_id = entry.get("id") if isinstance(entry, dict) else None
+        if not re.search(rf"^\s*def {re.escape(function)}\(", text, re.M) or (
+            case_id and not re.search(rf"id=[\"']{re.escape(str(case_id))}[\"']", text)
+        ):
+            missing.append(f"{target}[{case_id}]" if case_id else target)
+    return missing
+
+
 def unreleased_changelog(repo: Path) -> str:
     path = repo / "docs/changelog.md"
     if not path.exists():
@@ -529,6 +549,22 @@ def unreleased_changelog(repo: Path) -> str:
     text = path.read_text(encoding="utf-8")
     match = re.search(r"^## \[Unreleased\]\s*$(.*?)(?=^## )", text, re.M | re.S)
     return match.group(1) if match else ""
+
+
+def shipped_changes(repo: Path, base: str) -> list[str]:
+    """Return the files that paas-charm ships and that differ from the base, committed or not."""
+    paths = ["--", "src/paas_charm", "pyproject.toml"]
+
+    def git(*args: str) -> list[str]:
+        result = subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, text=True, check=False
+        )
+        return [line for line in result.stdout.splitlines() if line]
+
+    base_ref = base if git("rev-parse", "--verify", "--quiet", base) else "main"
+    merge_base = git("merge-base", base_ref, "HEAD")
+    changed = git("diff", "--name-only", merge_base[0] if merge_base else base_ref, *paths)
+    return sorted({*changed, *git("ls-files", "--others", "--exclude-standard", *paths)})
 
 
 def build_library_report(
@@ -620,7 +656,9 @@ def build_framework_report(
     section = None
     if library.reads_paas_config or library.paas_config_field:
         paas_config = load_yaml(paas_config_path)
-        section = relation in paas_config or relation.replace("-", "_") in paas_config
+        names = {relation, relation.replace("-", "_")}
+        relations = paas_config.get("relations") or {}
+        section = any(name in paas_config or name in relations for name in names)
     juju_test = False
     if library.juju_module_exists:
         text = (repo / library.juju_module).read_text(encoding="utf-8")
@@ -793,12 +831,17 @@ def build_tasks(
     briefs = refs("worker.md", "task-juju-test.md")
     tasks.append(Task("juju-test", "worker", briefs, ["register"], not missing, detail))
 
-    missing = [
-        r.framework
-        for r in reports
-        if FRAMEWORKS[r.framework].unit_class and not r.charm_level_tests
-    ]
-    detail = f"no tests for {', '.join(missing)}" if missing else "every target has tests"
+    planned_tests = plan.get("charm_tests")
+    if planned_tests is None:
+        missing = ["plan"]
+        detail = "the plan has no approved charm_tests list"
+    else:
+        missing = missing_charm_tests(repo, planned_tests)
+        detail = (
+            f"missing: {', '.join(missing)}"
+            if missing
+            else f"the {len(planned_tests)} planned test cases are in place"
+        )
     if library.missing_conftest_patches:
         missing.append("conftest")
         detail += f"; context_factory doesn't patch {', '.join(library.missing_conftest_patches)}"
@@ -828,9 +871,12 @@ def build_tasks(
     action = "run the approved modules in the VM, and classify the failures"
     briefs = refs("modules.md", "task-triage.md")
     tasks.append(gate_task("affected", "affected", "main", briefs, ["modules"], action))
-    action = "update the changelog, and report"
+    shipped = shipped_changes(repo, plan.get("base") or "upstream/main")
+    action = ("update the changelog, and report" if shipped else "report") + (
+        "; examples and tests need no changelog entry"
+    )
     finish = gate_task("finish", "report", "main", refs("finish.md"), ["affected"], action)
-    if not library.changelog_mentions:
+    if shipped and not library.changelog_mentions:
         finish.done = False
         finish.detail = "docs/changelog.md doesn't mention the relation; " + finish.detail
     tasks.append(finish)
