@@ -3,7 +3,6 @@
 import json
 import logging
 import os
-import ssl
 from urllib.parse import urlparse
 
 import urllib3
@@ -188,7 +187,8 @@ def get_opensearch_client() -> OpenSearch:
         hosts=hosts,
         http_auth=(os.environ["OPENSEARCH_USERNAME"], os.environ["OPENSEARCH_PASSWORD"]),
         use_ssl=True,
-        ssl_context=ssl.create_default_context(cadata=os.environ["OPENSEARCH_TLS_CA"]),
+        verify_certs=True,
+        ca_certs=os.environ["OPENSEARCH_TLS_CA_FILE"],
     )
 
 

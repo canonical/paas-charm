@@ -5,7 +5,6 @@ import json
 import logging
 import os
 import socket
-import ssl
 import time
 import urllib.parse
 from urllib.parse import urlparse
@@ -351,7 +350,8 @@ def get_opensearch_client() -> OpenSearch | None:
                     os.environ["OPENSEARCH_PASSWORD"],
                 ),
                 use_ssl=True,
-                ssl_context=ssl.create_default_context(cadata=os.environ["OPENSEARCH_TLS_CA"]),
+                verify_certs=True,
+                ca_certs=os.environ["OPENSEARCH_TLS_CA_FILE"],
             )
         else:
             return None
