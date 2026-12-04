@@ -728,7 +728,7 @@ def deploy_opensearch_fixture(juju: jubilant.Juju, lxd_controller, lxd_model) ->
         else:
             juju.deploy("self-signed-certificates", channel="1/stable")
             juju.deploy(opensearch, channel="2/stable", base="ubuntu@22.04")
-            juju.integrate(opensearch, "self-signed-certificates")
+            juju.integrate(f"{opensearch}:certificates", "self-signed-certificates:certificates")
             juju.cli("offer", f"{opensearch}:opensearch-client", include_model=False)
             juju.wait(
                 lambda status: jubilant.all_active(status, opensearch, "self-signed-certificates"),
