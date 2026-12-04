@@ -11,8 +11,8 @@ cause and the fix that you suggest. The main agent gives it to the owner.
 
 Attempt limit: 2 failed runs with the same failure, then return `blocked` (`worker.md`). The main agent counts the runs across workers and stops after 3. Each run costs 10 to 60 minutes.
 
-`vm.sh setup`, `vm.sh build` and `vm.sh wait` can take an hour. Run them with the shell tool's
-`timeout` set to 0.
+`vm.sh setup`, `vm.sh build` and `vm.sh wait` can take an hour. Run them as the "For workers" section
+of your harness note says.
 
 ## Steps
 

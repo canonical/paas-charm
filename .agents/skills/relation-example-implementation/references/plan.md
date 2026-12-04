@@ -176,7 +176,7 @@ juju_test:
 ### Present the plan
 
 Show one row per framework. Below the table, give the provider, its channel and companions, any
-host setup, and the `charm_tests` list with one line per case. Ask the user to approve it with the question tool.
+host setup, and the `charm_tests` list with one line per case. Ask the user to approve it as your harness note says.
 
 | Framework | Registration change | Variables or properties | Client library and version | Endpoint | `paas-config.yaml` section |
 | --- | --- | --- | --- | --- | --- |

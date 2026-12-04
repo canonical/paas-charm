@@ -5,7 +5,7 @@ failures with their logs, and the base branch. You change no files, and you don'
 agent classifies the failures from your evidence.
 
 Do all VM work with `<skill-dir>/scripts/vm.sh`, run on the host from the checkout's root, one run
-at a time. Run `vm.sh wait` with the shell tool's `timeout` set to 0.
+at a time. Run `vm.sh wait` as the "For workers" section of your harness note says.
 
 ## For each failure
 

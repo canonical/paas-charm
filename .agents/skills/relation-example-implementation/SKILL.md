@@ -5,8 +5,9 @@ description: >
   and sample apps (Flask, Django, FastAPI, Go, ExpressJS, Spring Boot), so the
   examples show how to use it and serve as its charm-level (ops.testing) and
   Juju-level (jubilant) integration tests. The main agent plans the change and
-  checks the work, and OpenCode subagents implement each framework, write the
-  tests and run them in a multipass VM.
+  checks the work, and subagents implement each framework, write the tests
+  and run them in a multipass VM. Works in OpenCode, GitHub Copilot CLI and
+  GitHub Copilot in VS Code.
   WHEN: add relation to paas-charm examples, add relation to example charms,
   showcase paas-charm relation, extend relation to other frameworks, register
   builtin relation, Spring Boot relation properties, add status endpoint to
@@ -15,14 +16,15 @@ description: >
   integration tests in multipass
 license: Apache-2.0
 compatibility: >
-  OpenCode, with the subagent tool. Needs a paas-charm checkout with git, uv and
+  An agent harness with subagents: OpenCode, GitHub Copilot CLI or GitHub
+  Copilot in VS Code (see references/harnesses/). Needs a paas-charm checkout with git, uv and
   tox, and multipass for the Juju-level tests, in a VM with 16 GB of RAM and a
   100 GB disk.
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
   summary: >-
     Add a paas-charm relation to the framework example charms and sample apps,
-    with OpenCode subagents for each framework, the tests and the VM runs.
+    with subagents for each framework, the tests and the VM runs.
   tags:
     - relations
     - integration-tests
@@ -34,11 +36,23 @@ paas-charm's example charms (`examples/<framework>/charm`) and their sample apps
 documentation and the integration tests of every relation. This skill adds one relation that
 paas-charm already implements to the examples of the chosen frameworks, with the code, settings and tests that prove it works.
 
-You're the main agent. You talk to the user, make the decisions and check the work. Workers, which are OpenCode subagents, edit the code, write the tests and use the VM. Each task has a brief in
+You're the main agent. You talk to the user, make the decisions and check the work. Workers, which are subagents, edit the code, write the tests and use the VM. Each task has a brief in
 `references/`. Read your briefs only when you reach their task, and leave the workers' briefs to
 the workers.
 
-`<skill-dir>` is the base directory that OpenCode gave when it loaded this skill. Run commands from the root of the paas-charm checkout. Run the Python scripts with `python3`, or with `uv run` if `python3` lacks PyYAML.
+## Your harness
+
+Before anything else, read the note for the harness that you run in, and use it wherever this skill says to start, collect, continue or cancel a worker, ask the user, or look up a model:
+
+| Harness | Note |
+| --- | --- |
+| OpenCode | `references/harnesses/opencode.md` |
+| GitHub Copilot CLI, or the Copilot harness in VS Code | `references/harnesses/copilot-cli.md` |
+| GitHub Copilot in VS Code, Local harness | `references/harnesses/copilot-vscode.md` |
+
+Its limits override this skill where they differ. Tell the user at the start which harness you use and which features it lacks. If your harness has no note, use the closest one and map its steps to your own tools; without a subagent tool, do each worker's task yourself, one at a time, following `references/worker.md` and the task's briefs.
+
+`<skill-dir>` is the directory that holds this `SKILL.md`; the note says how your harness reports it. Run commands from the root of the paas-charm checkout. Run the Python scripts with `python3`, or with `uv run` if `python3` lacks PyYAML.
 
 ## Inputs
 
@@ -50,12 +64,12 @@ the workers.
 | `provider` | no | The provider charm and channel. Otherwise, you choose them in the plan. |
 | `vm` | no | `paas-charm`. The VM task creates it if needed. |
 | `base` | no | `upstream/main` if that remote exists, otherwise `main`. |
-| `worker-model` | no | None, so you choose each worker's model with `references/models.md` ([Choosing worker models](#choosing-worker-models)). When the user gives one as `provider/model`, pass it as the `model` of every worker and skip that choice. |
+| `worker-model` | no | None, so you choose each worker's model with `references/models.md` ([Choosing worker models](#choosing-worker-models)). When the user gives one, pass it as the model of every worker and skip that choice. |
 | `minimize-cost` | no | Off. When the user asks to minimize the cost, choose the cheapest models. |
 
 ## Working with the user
 
-- At each checkpoint, show what you found or changed, ask with the question tool, and wait. Between checkpoints, keep going.
+- At each checkpoint, show what you found or changed, ask the user as your harness note says, and wait. Between checkpoints, keep going.
 - Ask the user the questions that workers return, several at once.
 - Keep the change small. Don't refactor existing code or tests unless the user agrees.
 - Don't commit, push or open a pull request unless asked. When asked, follow `AGENTS.md`: signed commits with the CLA sign-off, and draft pull requests only.
@@ -138,11 +152,12 @@ again for each checkpoint that has no mark.
 
 ## Starting workers
 
-Start each ready task with the subagent tool: `agent: general` and `background: true`, one call per task, and all the ready tasks in one message. Set `model` to `worker-model` if the user gave one, otherwise to the model that [Choosing worker models](#choosing-worker-models) gives for the task. The prompt:
+Start each ready task as a worker, as your harness note says: in the background and all the ready tasks at once when the harness allows it. Set the worker's model to `worker-model` if the user gave one, otherwise to the model that [Choosing worker models](#choosing-worker-models) gives for the task. The prompt:
 
 ```text
 You're a worker for the paas-charm relation example of <relation>: task <task>.
-Don't load skills. <skill-dir> is <path>. Read first: <the task's briefs from the progress check>.
+Don't load skills. <skill-dir> is <path>. Harness: <your harness note's path>; follow its "For workers" section.
+Read first: <the task's briefs from the progress check>.
 Repository: <checkout>. Plan: build/relation-example/<relation>.yaml.
 Progress: <the task's line from the progress check>.
 <When relevant: the reference implementation (the pilot's changed files), the failure to fix and
@@ -165,17 +180,16 @@ End with the result block from worker.md.
 ## Reruns
 
 A worker fixes and rechecks a failure at most twice (`worker.md`). If it still fails, the worker
-returns `blocked`, so you get the chance to change the model before the third attempt. The
-harness notifies you when a background worker finishes, so never poll, sleep or check on a running
-worker. Every further rerun is your decision, taken when a worker returns:
+returns `blocked`, so you get the chance to change the model before the third attempt. Collect a worker's result as your harness note says, and never poll in a loop, sleep or check on a
+running worker. Every further rerun is your decision, taken when a worker returns:
 
 1. Read the result block and run the progress check. If the task is `done`, go on.
 2. If the task failed (`blocked`, a failed check, or a task that isn't `done`), count the worker's attempts, which are its fixes plus the first try, with `check_progress.py --relation <relation> --attempt "<failure>"`, once for each. Don't count `needs-decision` or `snap-store-unavailable`.
 3. Choose the model for the next attempt with [Choosing worker models](#choosing-worker-models), using the new attempt count. This is when the model can go up: after more than two failed attempts of the task, only Recommended models qualify. Keep a list of the models that you tried for each failure. When a Recommended model has also failed twice (the worker returned `blocked` again), don't use it again for that failure: take the next cheapest Recommended model that isn't on the list. If every available Recommended model has failed, stop and report with `references/finish.md`, listing the models tried.
 4. Choose how to rerun:
-   - Same model as the last attempt (the worker hasn't yet failed twice with it): continue the worker with its `sessionID`, and give it the failure and what to fix.
+   - Same model as the last attempt (the worker hasn't yet failed twice with it): continue the worker (harness note), and give it the failure and what to fix.
    - A different model (an upgrade, or the next Recommended model): start a new worker. A continued session keeps its model. Give it the failure, the attempt number, the models already tried and the files the last worker changed.
-   - `needs-decision`: ask the user, then continue the worker with its `sessionID`.
+   - `needs-decision`: ask the user, then continue the worker (harness note).
 5. Stop when the stop conditions say so.
 
 ## Choosing worker models
@@ -190,7 +204,7 @@ worker, then choose each worker's model by these rules, unless the user gave `wo
    - The user asked to minimize the cost: Minimum, Default and Recommended together. A category that says `none` adds nothing.
    - Otherwise: Default and Recommended together.
 3. Pick the candidate that is first in the `Cost` list, which is the cheapest. A model that isn't in the `Cost` list has no rank: skip it, unless no other candidate is left.
-4. Look the model up with `tools.opencode.models` (inside `execute`) to get its exact `providerID/modelID`, and don't guess the ID. If it isn't available, take the next cheapest candidate. If none is available, don't set `model`, so the worker uses your model, and tell the user.
+4. Look the model up as your harness note says to get its exact ID, and don't guess it. If the harness can't set a worker's model, skip this section and tell the user. If it isn't available, take the next cheapest candidate. If none is available, don't set `model`, so the worker uses your model, and tell the user.
 
 Count the failed attempts per task, not per run. Use the count from
 `check_progress.py --relation <relation> --attempt`, and don't count `snap-store-unavailable`.
