@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
+  read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
+  variables are removed or updated promptly.
 * feat: Add an `env` section to `paas-config.yaml` that builds workload environment variables
   from Jinja expressions over `relations`, `config` and `app`, with `default('text')`
   fallbacks. Built-in relation fields are checked at startup.
