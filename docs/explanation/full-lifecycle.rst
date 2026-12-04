@@ -3,8 +3,8 @@
 How everything connects (source to production)
 ==============================================
 
-The 12-Factor app support in Charmcraft and Rockcraft is an opinionated
-framework based on the 12-Factor methodology. If your web app uses one of the
+The 12-factor app support in Charmcraft and Rockcraft is an opinionated
+framework based on the 12-factor methodology. If your web app uses one of the
 supported framework and follows the conventions of the tool, you can
 easily containerize, charm, and deploy it with Juju.
 
@@ -96,7 +96,7 @@ that will use the appropriate
 We recommend to place the charm code inside the ``charm`` directory in the same repository
 as your code.
 
-The 12-Factor app support in Charmcraft and Rockcraft does not enforce any
+The 12-factor app support in Charmcraft and Rockcraft does not enforce any
 specific CI/CD pipeline. Some recommendations and useful tools are:
 
 - For the build stage, the ``rockcraft`` and ``charmcraft`` tools are used to create the rock and charm artifacts.

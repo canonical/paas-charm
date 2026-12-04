@@ -36,7 +36,7 @@ When contributing, you must abide by the
 Canonical contributor agreement
 -------------------------------
 
-Canonical welcomes contributions to the 12-Factor app support project. Please check out our
+Canonical welcomes contributions to the 12-factor app support project. Please check out our
 `contributor agreement <https://canonical.com/legal/contributors>`_ if you're interested in contributing to the solution.
 
 Releases and versions
@@ -92,7 +92,7 @@ the lock file with ``uv lock``.
 Submissions
 -----------
 
-If you want to address an issue or a bug in the 12-factor project,
+If you want to address an issue or a bug in the 12-factor app support,
 notify in advance the people involved to avoid confusion;
 also, reference the issue or bug number when you submit the changes.
 
