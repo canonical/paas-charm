@@ -4,11 +4,11 @@
 .. meta::
    :description: Build, deploy, configure, and operate 12-factor web applications with Charmcraft, Rockcraft, and paas-charm.
 
-12-Factor app support in Charmcraft and Rockcraft
+12-factor app support in Charmcraft and Rockcraft
 =================================================
 
 **Charmcraft and Rockcraft natively support a simple way
-to deploy and operate 12-Factor web applications.**
+to deploy and operate 12-factor web applications.**
 
 This support makes it easy to utilize existing Canonical products,
 such as databases, ingress and observability, in web applications.
@@ -110,7 +110,7 @@ please `file a bug <https://github.com/canonical/paas-charm/issues>`_.
 Project and community
 ---------------------
 
-12-Factor web support in Charmcraft and Rockcraft is a member of the Ubuntu family.
+12-factor app support in Charmcraft and Rockcraft is a member of the Ubuntu family.
 This is an open source project that warmly welcomes community projects, contributions,
 suggestions, fixes and constructive feedback.
 
