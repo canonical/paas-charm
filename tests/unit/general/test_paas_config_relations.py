@@ -179,7 +179,11 @@ class TestIngressRelationConfig:
     """Tests for ingress relation settings in paas-config.yaml."""
 
     def test_defaults(self, tmp_path):
-        """Default to no port override."""
+        """
+        arrange: a paas-config.yaml with an empty ingress entry.
+        act: read the paas config.
+        assert: the ingress relation config has no port override.
+        """
         (tmp_path / CONFIG_FILE_NAME).write_text(
             yaml.safe_dump({"relations": {"ingress": {}}}),
             encoding="utf-8",
@@ -190,27 +194,31 @@ class TestIngressRelationConfig:
         )
 
     def test_valid_multiple_ingresses(self, tmp_path):
-        """Parse port settings for multiple ingress endpoints."""
+        """
+        arrange: a paas-config.yaml with ports on two secondary ingress endpoints.
+        act: read the paas config.
+        assert: each endpoint config has its own port.
+        """
         (tmp_path / CONFIG_FILE_NAME).write_text(
             yaml.safe_dump(
                 {
                     "relations": {
-                        "ingress": {"port": 8000},
                         "metrics-ingress": {"port": 9102},
+                        "admin-ingress": {"port": 9090},
                     }
                 }
             ),
             encoding="utf-8",
         )
         config = read_paas_config(
-            {"ingress": "ingress", "metrics-ingress": "ingress"},
+            {"ingress": "ingress", "metrics-ingress": "ingress", "admin-ingress": "ingress"},
             tmp_path,
-        )
-        assert config.get_relation_config("ingress", IngressRelationConfig) == (
-            IngressRelationConfig(port=8000)
         )
         assert config.get_relation_config("metrics-ingress", IngressRelationConfig) == (
             IngressRelationConfig(port=9102)
+        )
+        assert config.get_relation_config("admin-ingress", IngressRelationConfig) == (
+            IngressRelationConfig(port=9090)
         )
 
     @pytest.mark.parametrize(
@@ -232,7 +240,11 @@ class TestIngressRelationConfig:
         ],
     )
     def test_invalid(self, tmp_path, settings, diagnostic):
-        """Reject invalid or unsupported ingress settings."""
+        """
+        arrange: a paas-config.yaml with invalid or unsupported settings on an ingress endpoint.
+        act: read the paas config.
+        assert: PaasConfigError names the endpoint and the validation problem.
+        """
         (tmp_path / CONFIG_FILE_NAME).write_text(
             yaml.safe_dump({"relations": {"metrics-ingress": settings}}),
             encoding="utf-8",
@@ -241,3 +253,25 @@ class TestIngressRelationConfig:
             read_paas_config({"metrics-ingress": "ingress"}, tmp_path)
         assert "relations.metrics-ingress" in str(exc_info.value)
         assert diagnostic in str(exc_info.value.__cause__)
+
+    @pytest.mark.parametrize("from_yaml", [True, False], ids=["yaml", "model"])
+    def test_primary_ingress_port_rejected(self, tmp_path, from_yaml):
+        """
+        arrange: a paas config that sets a port on the primary ingress endpoint.
+        act: validate the paas config.
+        assert: PaasConfigError says the primary ingress always uses the application port.
+        """
+        interfaces = {"ingress": "ingress"}
+        if from_yaml:
+            (tmp_path / CONFIG_FILE_NAME).write_text(
+                yaml.safe_dump({"relations": {"ingress": {"port": 9000}}}),
+                encoding="utf-8",
+            )
+            with pytest.raises(PaasConfigError, match=r"relations\.ingress\.port"):
+                read_paas_config(interfaces, tmp_path)
+        else:
+            with pytest.raises(PaasConfigError, match=r"relations\.ingress\.port"):
+                PaasConfig.model_validate(
+                    {"relations": {"ingress": IngressRelationConfig(port=9000)}},
+                    context={"relation_interfaces": interfaces},
+                )

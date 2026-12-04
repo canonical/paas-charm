@@ -26,7 +26,12 @@ def _ingress_relation(endpoint: str, url: str | None = None) -> testing.Relation
 
 
 def test_multiple_ingress_relations_publish_per_endpoint_config(context_factory, flask_base_state):
-    """Publish a distinct port per ingress endpoint, always strip prefixes, and open all ports."""
+    """
+    arrange: relate the primary ingress and two secondary ingresses with different ports.
+    act: reconcile the charm on config-changed.
+    assert: each relation publishes its own port, all ports are opened and prefixes are
+        stripped. Only the primary ingress drives the base URL.
+    """
     paas_config = PaasConfig(
         relations={
             "metrics-ingress": IngressRelationConfig(port=9102),
@@ -71,7 +76,11 @@ def test_multiple_ingress_relations_publish_per_endpoint_config(context_factory,
 
 
 def test_secondary_ingress_does_not_drive_base_url_or_oauth(context_factory, flask_base_state):
-    """Only the primary `ingress` endpoint drives BASE_URL and OAuth readiness."""
+    """
+    arrange: relate only a secondary ingress, then add an OAuth relation.
+    act: reconcile the charm on the ingress and OAuth relation changes.
+    assert: the base URL stays the service URL and OAuth blocks for the missing primary ingress.
+    """
     paas_config = PaasConfig(relations={"metrics-ingress": IngressRelationConfig(port=9102)})
     context = context_factory(FlaskCharm, paas_config=paas_config)
 
@@ -100,7 +109,11 @@ def test_secondary_ingress_does_not_drive_base_url_or_oauth(context_factory, fla
 
 
 def test_update_status_refreshes_all_ingress_relations(context_factory, flask_base_state):
-    """update-status refreshes auto data on every declared ingress relation."""
+    """
+    arrange: relate the primary and a secondary ingress.
+    act: fire update-status.
+    assert: the auto data is refreshed on both ingress relations.
+    """
     paas_config = PaasConfig(relations={"metrics-ingress": IngressRelationConfig(port=9102)})
     context = context_factory(FlaskCharm, paas_config=paas_config)
     primary = _ingress_relation("ingress", "https://app.example.com/")
@@ -116,7 +129,11 @@ def test_update_status_refreshes_all_ingress_relations(context_factory, flask_ba
 
 
 def test_django_allowed_hosts_includes_all_ready_ingresses(context_factory, django_base_state):
-    """Django ALLOWED_HOSTS includes hostnames from all ready ingress endpoints."""
+    """
+    arrange: relate the primary and a secondary ingress to a Django charm.
+    act: reconcile the charm on config-changed.
+    assert: ALLOWED_HOSTS includes the hostnames of both ingresses.
+    """
     paas_config = PaasConfig(relations={"admin-ingress": IngressRelationConfig(port=9090)})
     context = context_factory(
         DjangoCharm,
@@ -137,7 +154,11 @@ def test_django_allowed_hosts_includes_all_ready_ingresses(context_factory, djan
 
 
 def test_ingress_ports_opened_only_when_related(context_factory, flask_base_state):
-    """Only open configured ingress ports when their relation is active."""
+    """
+    arrange: configure a secondary ingress port without relating the endpoint.
+    act: reconcile, relate the secondary ingress, then break the relation.
+    assert: the secondary port is opened only while the relation is active.
+    """
     paas_config = PaasConfig(relations={"metrics-ingress": IngressRelationConfig(port=9102)})
     context = context_factory(FlaskCharm, paas_config=paas_config)
 
@@ -162,28 +183,43 @@ def test_ingress_ports_opened_only_when_related(context_factory, flask_base_stat
 
 
 def test_multiple_ingress_relations_same_explicit_port(context_factory, flask_base_state):
-    """Allow several ingress endpoints to share one configured port and open it once."""
+    """
+    arrange: relate the primary ingress and two secondary ingresses that share one port.
+    act: reconcile the charm on config-changed.
+    assert: the secondary ingresses publish the shared port, the primary keeps the application
+        port, and the shared port is opened once.
+    """
     paas_config = PaasConfig(
         relations={
-            "ingress": IngressRelationConfig(port=9102),
             "metrics-ingress": IngressRelationConfig(port=9102),
+            "admin-ingress": IngressRelationConfig(port=9102),
         }
     )
-    context = context_factory(FlaskCharm, paas_config=paas_config)
+    context = context_factory(
+        FlaskCharm,
+        paas_config=paas_config,
+        requires={"admin-ingress": {"interface": "ingress", "optional": True, "limit": 1}},
+    )
     primary = _ingress_relation("ingress", "https://app.example.com/")
     metrics = _ingress_relation("metrics-ingress", "https://metrics.example.com/")
-    flask_base_state["relations"].extend([primary, metrics])
+    admin = _ingress_relation("admin-ingress", "https://admin.example.com/")
+    flask_base_state["relations"].extend([primary, metrics, admin])
 
     out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
 
     assert out.unit_status == testing.ActiveStatus()
     assert out.opened_ports == {testing.TCPPort(8000), testing.TCPPort(9102)}
-    assert json.loads(out.get_relation(primary.id).local_app_data["port"]) == 9102
+    assert json.loads(out.get_relation(primary.id).local_app_data["port"]) == 8000
     assert json.loads(out.get_relation(metrics.id).local_app_data["port"]) == 9102
+    assert json.loads(out.get_relation(admin.id).local_app_data["port"]) == 9102
 
 
 def test_multiple_ingress_relations_default_port_fallback(context_factory, flask_base_state):
-    """Fall back to the workload port for every ingress endpoint without a configured port."""
+    """
+    arrange: relate the primary ingress and a secondary ingress that sets no port.
+    act: reconcile the charm on config-changed.
+    assert: both relations publish the workload port and only that port is opened.
+    """
     paas_config = PaasConfig(relations={"metrics-ingress": IngressRelationConfig()})
     context = context_factory(FlaskCharm, paas_config=paas_config)
     primary = _ingress_relation("ingress", "https://app.example.com/")
@@ -199,7 +235,12 @@ def test_multiple_ingress_relations_default_port_fallback(context_factory, flask
 
 
 def test_secondary_ingress_port_closed_while_blocked(context_factory, flask_base_state):
-    """Close a removed secondary ingress port even when the charm is blocked."""
+    """
+    arrange: relate the primary ingress, a secondary ingress and OAuth.
+    act: remove the primary ingress, which blocks the charm, then remove the secondary ingress.
+    assert: the secondary port stays open while its relation exists and closes once it is removed,
+        even though the charm is blocked.
+    """
     paas_config = PaasConfig(relations={"metrics-ingress": IngressRelationConfig(port=9102)})
     context = context_factory(FlaskCharm, paas_config=paas_config)
     primary = _ingress_relation("ingress", "https://app.example.com/")

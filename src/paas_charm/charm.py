@@ -38,6 +38,7 @@ from paas_charm.observability import Observability
 from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.paas_config import (
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
+    PRIMARY_INGRESS_ENDPOINT,
     ConfigOptions,
     IngressRelationConfig,
     LoggingFormat,
@@ -149,7 +150,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         )
 
         self._ingresses = self._init_ingresses(requires)
-        self._ingress: IngressPerAppRequirer = self._ingresses["ingress"][0]
+        self._ingress: IngressPerAppRequirer = self._ingresses[PRIMARY_INGRESS_ENDPOINT][0]
         self._oauth = self._init_oauth(requires)
 
         if self._paas_config.framework_logging_format != LoggingFormat.NONE:
@@ -324,7 +325,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             port = (
                 ingress_config.port
-                if ingress_config.port is not None
+                if endpoint_name != PRIMARY_INGRESS_ENDPOINT and ingress_config.port is not None
                 else self._workload_config.port
             )
             requirer = IngressPerAppRequirer(

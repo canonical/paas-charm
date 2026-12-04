@@ -114,8 +114,6 @@ matched path prefix before forwarding requests, like the primary ingress.
 .. code-block:: yaml
 
     relations:
-      ingress:
-        port: 8000
       metrics-ingress:
         port: 9102
 
@@ -129,7 +127,10 @@ matched path prefix before forwarding requests, like the primary ingress.
    * - ``port``
      - Integer
      - Workload application port
-     - Port exposed by this ingress relation (between 1 and 65535). When the relation is
+     - Workload port that the ingress provider routes this endpoint to (between 1 and
+       65535). Only additional ingress endpoints accept it: the primary ``ingress`` endpoint
+       always uses the application port, and the charm rejects ``relations.ingress.port``.
+       The ingress provider decides the external port and the routing. When the relation is
        established, the charm also opens this TCP port on the unit.
 
 OAuth endpoints
