@@ -21,7 +21,7 @@ compatibility: >
   tox, and multipass for the Juju-level tests, in a VM with 16 GB of RAM and a
   100 GB disk.
 metadata:
-  version: "0.6.0"
+  version: "0.6.1"
   summary: >-
     Add a paas-charm relation to the framework example charms and sample apps,
     with subagents for each framework, the tests and the VM runs.

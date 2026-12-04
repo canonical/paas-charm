@@ -50,8 +50,10 @@ Add the client dependency and a status endpoint.
   and accept that another unit has just created it.
 - **Client configuration:** build the client only from the names that the charm sets, which the
   plan lists.
-- **Request:** exercise what the relation grants with the plan's read-only `check`. Don't write
-  data.
+- **Request:** run the plan's `check`, using the smallest operation that proves the relation works.
+  Read when the provider exposes a read; otherwise write, publish or send through the provider. Keep
+  it idempotent, because the endpoint can be called several times: reuse one key, object or message,
+  and create the resource when it's missing.
 - **Startup without the relation:** the app must start and serve its other endpoints without the
   relation, because other tests deploy it without one. Create the client lazily or conditionally.
 - **Values that the charm doesn't pass:** hard-code them in the app as a named constant or setting,

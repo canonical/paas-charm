@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025 Canonical Ltd.
+# See LICENSE file for licensing details.
+
 # Run paas-charm Juju-level test modules the way CI does: each run in a fresh model, after the
 # PRE_SCRIPT that spread.yaml assigns to the module, with one log per run and a summary file.
 # vm.sh copies it into the test VM and starts it there, after building and pushing artifacts.

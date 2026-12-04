@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025 Canonical Ltd.
+# See LICENSE file for licensing details.
+
 # Run paas-charm's Juju-level tests in a multipass VM, from the host. The script copies itself
 # and run_juju_tests.sh into the VM, and runs the VM-side steps there with --in-vm.
 set -euo pipefail
@@ -550,7 +553,7 @@ install_scripts() {
     # of $HOME, where skills are often installed, so `multipass transfer` fails there.
     local script
     for script in vm.sh run_juju_tests.sh; do
-        cat "$SCRIPT_DIR/$script" | vm_exec bash -c "cat > '$BIN/$script' && chmod +x '$BIN/$script'"
+        vm_exec bash -c "cat > '$BIN/$script' && chmod +x '$BIN/$script'" < "$SCRIPT_DIR/$script"
     done
     scripts_installed=true
 }

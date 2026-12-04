@@ -1,3 +1,6 @@
+# Copyright 2025 Canonical Ltd.
+# See LICENSE file for licensing details.
+
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"

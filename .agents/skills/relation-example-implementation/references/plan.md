@@ -173,6 +173,12 @@ juju_test:
   juju4: false               # true to add the module to the Juju 4 suite in spread.yaml
 ```
 
+`check` is the operation that the sample app's status endpoint runs to prove the relation
+works. When the provider exposes a read, it's a read, as for `opensearch` above. Otherwise it's a
+write, such as `set then get a key` for Valkey, `put then get an object` for S3, `publish then
+consume a message` for RabbitMQ, or a message that the relay accepts for SMTP. Keep it one small
+operation that reruns safely with the same key, object or message.
+
 ### Present the plan
 
 Show one row per framework. Below the table, give the provider, its channel and companions, any
