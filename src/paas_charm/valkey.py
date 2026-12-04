@@ -148,17 +148,20 @@ class ValkeyRelation(CustomRelation):
         self._requirer = ValkeyClientRequirer(
             charm=self.charm, relation_name=ValkeyRelation.relation_name
         )
-        for event in (
-            self._requirer.valkey_interface.on.resource_created,
-            self._requirer.valkey_interface.on.endpoints_changed,
-        ):
-            self._framework_observe(event, on_change, True)
-        for event in (
-            self._requirer.valkey_interface.on.read_only_endpoints_changed,
-            self._requirer.valkey_interface.on.authentication_updated,
+        valkey_events = self._requirer.valkey_interface.on
+        self._framework_observe(valkey_events.resource_created, on_change, rerun_migrations=True)
+        self._framework_observe(valkey_events.endpoints_changed, on_change, rerun_migrations=True)
+        self._framework_observe(
+            valkey_events.read_only_endpoints_changed, on_change, rerun_migrations=False
+        )
+        self._framework_observe(
+            valkey_events.authentication_updated, on_change, rerun_migrations=False
+        )
+        self._framework_observe(
             self.charm.on[self.relation_name].relation_broken,
-        ):
-            self._framework_observe(event, on_change, False)
+            on_change,
+            rerun_migrations=False,
+        )
 
     def ensure_ready(self) -> None:
         """Check that configured Valkey relation data is ready.
