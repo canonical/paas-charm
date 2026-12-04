@@ -3,6 +3,8 @@
 
 """Flask charm Scenario tests."""
 
+import dataclasses
+import json
 from secrets import token_hex
 
 import pytest
@@ -345,3 +347,147 @@ def test_invalid_integration(flask_context, base_state) -> None:
     assert "Invalid PaaSS3RelationData" in out.unit_status.message
     assert "access-key" in out.unit_status.message
     assert "secret-key" in out.unit_status.message
+
+
+def test_valkey_relation_broken(flask_context, base_state, container_name: str) -> None:
+    """
+    arrange: integrate an optional Valkey relation and reconcile so VALKEY_* env vars are set.
+    act: emit relation-broken on the Valkey relation.
+    assert: the charm reconciles, stays active, and drops all VALKEY_* env vars from the plan.
+    """
+    relation = _relation("valkey", INTEGRATIONS_RELATION_DATA["valkey"])
+    base_state["relations"].append(relation)
+
+    out = flask_context.run(
+        flask_context.on.config_changed(),
+        testing.State(**base_state),
+    )
+    assert out.unit_status == testing.ActiveStatus()
+    assert "VALKEY_DB_CONNECT_STRING" in (
+        out.get_container(container_name).plan.services["flask"].environment
+    )
+
+    out = flask_context.run(
+        flask_context.on.relation_broken(relation),
+        out,
+    )
+
+    assert out.unit_status == testing.ActiveStatus()
+    environment = out.get_container(container_name).plan.services["flask"].environment
+    assert not {key for key in environment if key.startswith("VALKEY_")}
+
+
+def test_valkey_required_relation_broken(flask_context, base_state, container_name: str) -> None:
+    """
+    arrange: mark Valkey as required, relate it, and reconcile to ActiveStatus.
+    act: emit relation-broken on the Valkey relation.
+    assert: the charm transitions to BlockedStatus reporting the missing Valkey integration.
+    """
+    flask_context.charm_spec.meta["requires"]["valkey"]["optional"] = False
+    relation = _relation("valkey", INTEGRATIONS_RELATION_DATA["valkey"])
+    base_state["relations"].append(relation)
+
+    out = flask_context.run(
+        flask_context.on.config_changed(),
+        testing.State(**base_state),
+    )
+    assert out.unit_status == testing.ActiveStatus()
+    assert "VALKEY_DB_CONNECT_STRING" in (
+        out.get_container(container_name).plan.services["flask"].environment
+    )
+
+    out = flask_context.run(
+        flask_context.on.relation_broken(relation),
+        out,
+    )
+
+    assert out.unit_status == testing.BlockedStatus("missing integrations: valkey")
+
+
+def test_valkey_relation_updates(flask_context, base_state, container_name: str) -> None:
+    """
+    arrange: create a Valkey relation and populate initial provider response with credentials.
+    act: update endpoints, read-only endpoints, and TLS secret via relation-changed events.
+    assert: each dpcharmlibs event reconciles the workload environment or blocks on TLS.
+    """
+    user_secret = testing.Secret(
+        tracked_content={"username": "valkey-user", "password": "valkey-password"}
+    )
+    tls_secret = testing.Secret(tracked_content={"tls": "true", "tls-ca": "fake-ca"})
+    relation = testing.Relation(endpoint="valkey", interface="valkey_client")
+    base_state["relations"].append(relation)
+    base_state["secrets"].extend([user_secret, tls_secret])
+
+    # 1. Relation created: requirer writes its request with generated request-id.
+    out = flask_context.run(
+        flask_context.on.relation_created(relation),
+        testing.State(**base_state),
+    )
+    valkey_rel = out.get_relation(relation.id)
+    request = json.loads(valkey_rel.local_app_data["requests"])[0]
+    request_id = request["request-id"]
+
+    def _with_valkey_response(
+        state: testing.State, response: dict
+    ) -> tuple[testing.State, testing.Relation]:
+        current = state.get_relation(relation.id)
+        updated = dataclasses.replace(
+            current,
+            remote_app_data={
+                "version": "v1",
+                "requests": json.dumps([response]),
+                "data": json.dumps({request_id: request}),
+            },
+            remote_units_data={0: {}},
+        )
+        relations = [updated if r.id == relation.id else r for r in state.relations]
+        return dataclasses.replace(state, relations=relations), updated
+
+    base_response = {
+        "resource": "*",
+        "request-id": request_id,
+        "endpoints": "valkey-0:6379",
+        "secret-user": user_secret.id,
+    }
+
+    # 2. resource_created: initial endpoints and credentials populate the Pebble plan.
+    state, valkey_rel = _with_valkey_response(out, base_response)
+    out = flask_context.run(flask_context.on.relation_changed(valkey_rel, remote_unit=0), state)
+    assert out.unit_status == testing.ActiveStatus()
+    env = out.get_container(container_name).plan.services["flask"].environment
+    assert env["VALKEY_DB_CONNECT_STRING"] == "valkey://valkey-user:valkey-password@valkey-0:6379"
+
+    # 3. endpoints_changed: updated primary endpoint reconciles the Pebble plan.
+    state, valkey_rel = _with_valkey_response(out, {**base_response, "endpoints": "valkey-1:6379"})
+    out = flask_context.run(flask_context.on.relation_changed(valkey_rel, remote_unit=0), state)
+    assert out.unit_status == testing.ActiveStatus()
+    env = out.get_container(container_name).plan.services["flask"].environment
+    assert env["VALKEY_DB_CONNECT_STRING"] == "valkey://valkey-user:valkey-password@valkey-1:6379"
+
+    # 4. read_only_endpoints_changed: updated read-only endpoints reconcile the Pebble plan.
+    state, valkey_rel = _with_valkey_response(
+        out,
+        {
+            **base_response,
+            "endpoints": "valkey-1:6379",
+            "read-only-endpoints": "valkey-ro:6379",
+        },
+    )
+    out = flask_context.run(flask_context.on.relation_changed(valkey_rel, remote_unit=0), state)
+    assert out.unit_status == testing.ActiveStatus()
+    env = out.get_container(container_name).plan.services["flask"].environment
+    assert env["VALKEY_DB_READ_ONLY_ENDPOINTS"] == "valkey-ro:6379"
+
+    # 5. authentication_updated: enabling TLS triggers reconcile and blocks as unsupported.
+    state, valkey_rel = _with_valkey_response(
+        out,
+        {
+            **base_response,
+            "endpoints": "valkey-1:6379",
+            "read-only-endpoints": "valkey-ro:6379",
+            "secret-tls": tls_secret.id,
+        },
+    )
+    out = flask_context.run(flask_context.on.relation_changed(valkey_rel, remote_unit=0), state)
+    assert isinstance(out.unit_status, testing.BlockedStatus)
+    assert "TLS mode is not supported for Valkey" in out.unit_status.message
