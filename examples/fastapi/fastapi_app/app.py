@@ -1,7 +1,9 @@
 # Copyright 2025 Canonical Ltd.
 # See LICENSE file for licensing details.
 import json
+import logging
 import os
+import ssl
 from urllib.parse import urlparse
 
 import urllib3
@@ -14,6 +16,7 @@ from metrics import metrics_lifespan
 from openfga_sdk import ClientConfiguration
 from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient
+from opensearchpy import OpenSearch
 from opentelemetry import metrics as otel_metrics
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -29,8 +32,11 @@ from sqlalchemy.orm import scoped_session, sessionmaker
 from starlette.config import Config
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+# The relation asks the provider for the index, but the sample app decides it itself.
+OPENSEARCH_INDEX = "fastapi-k8s"
 
 conf = ConnectionConfig(
     MAIL_USERNAME=f'{os.environ.get("SMTP_USER")}@{os.environ.get("SMTP_DOMAIN")}',
@@ -170,6 +176,41 @@ def list_authorization_models():
         return f"Failed reaching OpenFGA server: {e}"
     except Exception as e:
         return f"Failed to list authorization models: {e}"
+
+
+def get_opensearch_client() -> OpenSearch:
+    """Get opensearch client."""
+    hosts = []
+    for endpoint in os.environ["OPENSEARCH_ENDPOINTS"].split(","):
+        host, _, port = endpoint.strip().partition(":")
+        hosts.append({"host": host, "port": int(port)})
+    return OpenSearch(
+        hosts=hosts,
+        http_auth=(os.environ["OPENSEARCH_USERNAME"], os.environ["OPENSEARCH_PASSWORD"]),
+        use_ssl=True,
+        ssl_context=ssl.create_default_context(cadata=os.environ["OPENSEARCH_TLS_CA"]),
+    )
+
+
+@app.get("/opensearch/status")
+def opensearch_status():
+    """OpenSearch status endpoint."""
+    if "OPENSEARCH_ENDPOINTS" not in os.environ:
+        return PlainTextResponse("FAILURE", status_code=500)
+    try:
+        client = get_opensearch_client()
+        if not client.indices.exists(index=OPENSEARCH_INDEX):
+            try:
+                client.indices.create(index=OPENSEARCH_INDEX)
+            except Exception:
+                # Another unit may have created the index at the same time.
+                if not client.indices.exists(index=OPENSEARCH_INDEX):
+                    raise
+        client.count(index=OPENSEARCH_INDEX)
+        return PlainTextResponse("SUCCESS")
+    except Exception:
+        logging.exception("Error querying opensearch")
+        return PlainTextResponse("FAILURE", status_code=500)
 
 
 @app.get("/boom")

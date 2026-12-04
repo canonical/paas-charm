@@ -1,7 +1,9 @@
 # Copyright 2025 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import logging
 import os
+import ssl
 import time
 
 import urllib3
@@ -12,6 +14,7 @@ from django.http import HttpResponse, JsonResponse
 from openfga_sdk import ClientConfiguration
 from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient
+from opensearchpy import OpenSearch
 from opentelemetry import trace
 
 tracer = trace.get_tracer(__name__)
@@ -27,6 +30,9 @@ oauth = OAuth()
 # When I define `jwks_uri` in `settings.py` it doesn't accept it.
 # Acts like it has not been defined.
 oauth.register(name="oidc", jwks_uri=os.getenv("DJANGO_OIDC_JWKS_URL"))
+
+# The relation asks the provider for the index, but the sample app decides it itself.
+OPENSEARCH_INDEX = "django-k8s"
 
 
 def auth_logout(request):
@@ -98,6 +104,42 @@ def list_authorization_models(request):
         return HttpResponse(f"Failed reaching OpenFGA server: {e}")
     except Exception as e:
         return HttpResponse(f"Failed to list authorization models: {e}")
+
+
+def get_opensearch_client():
+    if "OPENSEARCH_ENDPOINTS" not in os.environ:
+        return None
+    hosts = []
+    for endpoint in os.environ["OPENSEARCH_ENDPOINTS"].split(","):
+        host, _, port = endpoint.strip().partition(":")
+        hosts.append({"host": host, "port": int(port)})
+    return OpenSearch(
+        hosts=hosts,
+        http_auth=(
+            os.environ["OPENSEARCH_USERNAME"],
+            os.environ["OPENSEARCH_PASSWORD"],
+        ),
+        use_ssl=True,
+        ssl_context=ssl.create_default_context(cadata=os.environ["OPENSEARCH_TLS_CA"]),
+    )
+
+
+def opensearch_status(request):
+    client = get_opensearch_client()
+    if client:
+        try:
+            if not client.indices.exists(index=OPENSEARCH_INDEX):
+                try:
+                    client.indices.create(index=OPENSEARCH_INDEX)
+                except Exception:
+                    # Another unit may have created the index at the same time.
+                    if not client.indices.exists(index=OPENSEARCH_INDEX):
+                        raise
+            client.count(index=OPENSEARCH_INDEX)
+            return HttpResponse("SUCCESS")
+        except Exception:
+            logging.exception("Error querying opensearch")
+    return HttpResponse("FAILURE", status=500)
 
 
 def environ(request):

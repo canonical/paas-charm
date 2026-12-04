@@ -35,3 +35,5 @@ relations:
   oidc:
     redirect-path: /callback
     scopes: [openid, profile, email]
+  opensearch:
+    extra-user-roles: admin
