@@ -677,6 +677,15 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         yield from self._missing_required_storage_integrations(requires, charm_state)
         yield from self._missing_required_other_integrations(requires, charm_state)
 
+    def _sync_ingress_ports(self) -> None:
+        """Publish ingress requirements and open only the ports of active ingress relations."""
+        ports = {self._workload_config.port}
+        for ingress, port in self._ingresses.values():
+            ingress.provide_ingress_requirements(port=port)
+            if any(rel.active for rel in ingress.relations):
+                ports.add(port)
+        self.unit.set_ports(*(ops.Port(protocol="tcp", port=port) for port in sorted(ports)))
+
     def _reconcile(self, rerun_migrations: bool = False) -> None:
         """Restart or start the service if not started with the latest configuration.
 
@@ -684,6 +693,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             rerun_migrations: whether it is necessary to run the migrations again.
         """
         try:
+            self._sync_ingress_ports()
             if not self.is_ready():
                 return
 
@@ -704,12 +714,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
-        ports = {self._workload_config.port}
-        for ingress, port in self._ingresses.values():
-            ingress.provide_ingress_requirements(port=port)
-            if any(rel.active for rel in ingress.relations):
-                ports.add(port)
-        self.unit.set_ports(*(ops.Port(protocol="tcp", port=port) for port in sorted(ports)))
 
         self.update_app_and_unit_status(ops.ActiveStatus())
 

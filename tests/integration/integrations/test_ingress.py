@@ -51,7 +51,7 @@ def test_ingress(
             assert response.text.strip() == expected_text
 
 
-def test_multiple_ingress_relations(
+def test_multiple_ingress_relations_different_hostname(
     juju: jubilant.Juju,
     flask_app: App,
     ingress_provider: tuple[str, str],
@@ -96,6 +96,59 @@ def test_multiple_ingress_relations(
                     verify=False,
                     timeout=30,
                 )
+            assert metrics_response.status_code == 200
+            assert "# HELP" in metrics_response.text
+    finally:
+        juju.remove_application(metrics_configurator, destroy_storage=True)
+        juju.wait(
+            lambda status: metrics_configurator not in status.apps,
+            timeout=5 * 60,
+            delay=5,
+        )
+
+
+def test_multiple_ingress_relations_same_hostname(
+    juju: jubilant.Juju,
+    flask_app: App,
+    ingress_provider: tuple[str, str],
+    session_with_retry: requests.Session,
+):
+    """Verify two ingress relations on one hostname route by path to different ports."""
+    gateway_app, _ = ingress_provider
+    metrics_configurator = "metrics-configurator"
+    session_with_retry.mount("https://", session_with_retry.get_adapter("http://"))
+
+    juju.deploy(
+        charm="ingress-configurator",
+        app=metrics_configurator,
+        channel="latest/stable",
+        trust=True,
+        config={"hostname": HOSTNAME, "paths": "/metrics"},
+    )
+    juju.integrate(f"{metrics_configurator}:gateway-route", f"{gateway_app}:gateway-route")
+    try:
+        with (
+            ingress_relation(juju, flask_app, ingress_provider, relation_name="ingress"),
+            ingress_relation(
+                juju,
+                flask_app,
+                (gateway_app, metrics_configurator),
+                relation_name="metrics-ingress",
+            ),
+        ):
+            lb_ip = gateway_lb_ip(juju, ingress_provider)
+            with pin_dns(HOSTNAME, lb_ip):
+                app_response = session_with_retry.get(
+                    f"https://{HOSTNAME}/",
+                    verify=False,
+                    timeout=30,
+                )
+                metrics_response = session_with_retry.get(
+                    f"https://{HOSTNAME}/metrics",
+                    verify=False,
+                    timeout=30,
+                )
+            assert app_response.status_code == 200
             assert metrics_response.status_code == 200
             assert "# HELP" in metrics_response.text
     finally:

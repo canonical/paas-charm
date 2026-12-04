@@ -167,3 +167,79 @@ def test_ingress_ports_opened_only_when_related(context_factory, flask_base_stat
     )
     assert broken.unit_status == testing.ActiveStatus()
     assert broken.opened_ports == {testing.TCPPort(8000)}
+
+
+def test_multiple_ingress_relations_same_explicit_port(context_factory, flask_base_state):
+    """Allow several ingress endpoints to share one configured port and open it once."""
+    paas_config = PaasConfig(
+        relations={
+            "ingress": IngressRelationConfig(port=9102),
+            "metrics-ingress": IngressRelationConfig(port=9102, strip_prefix=False),
+        }
+    )
+    context = context_factory(FlaskCharm, paas_config=paas_config)
+    primary = _ingress_relation("ingress", "https://app.example.com/")
+    metrics = _ingress_relation("metrics-ingress", "https://metrics.example.com/")
+    flask_base_state["relations"].extend([primary, metrics])
+
+    out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+
+    assert out.unit_status == testing.ActiveStatus()
+    assert out.opened_ports == {testing.TCPPort(8000), testing.TCPPort(9102)}
+    assert json.loads(out.get_relation(primary.id).local_app_data["port"]) == 9102
+    assert json.loads(out.get_relation(metrics.id).local_app_data["port"]) == 9102
+
+
+def test_multiple_ingress_relations_default_port_fallback(context_factory, flask_base_state):
+    """Fall back to the workload port for every ingress endpoint without a configured port."""
+    paas_config = PaasConfig(relations={"metrics-ingress": IngressRelationConfig()})
+    context = context_factory(FlaskCharm, paas_config=paas_config)
+    primary = _ingress_relation("ingress", "https://app.example.com/")
+    metrics = _ingress_relation("metrics-ingress", "https://metrics.example.com/")
+    flask_base_state["relations"].extend([primary, metrics])
+
+    out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+
+    assert out.unit_status == testing.ActiveStatus()
+    assert out.opened_ports == {testing.TCPPort(8000)}
+    assert json.loads(out.get_relation(primary.id).local_app_data["port"]) == 8000
+    assert json.loads(out.get_relation(metrics.id).local_app_data["port"]) == 8000
+
+
+def test_secondary_ingress_port_closed_while_blocked(context_factory, flask_base_state):
+    """Close a removed secondary ingress port even when the charm is blocked."""
+    paas_config = PaasConfig(
+        relations={"metrics-ingress": IngressRelationConfig(port=9102, strip_prefix=False)}
+    )
+    context = context_factory(FlaskCharm, paas_config=paas_config)
+    primary = _ingress_relation("ingress", "https://app.example.com/")
+    metrics = _ingress_relation("metrics-ingress", "https://metrics.example.com/")
+    flask_base_state["relations"].extend([primary, metrics])
+    out = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+    assert out.opened_ports == {testing.TCPPort(8000), testing.TCPPort(9102)}
+
+    secret = testing.Secret(tracked_content={"secret": token_hex(16)})
+    oidc = testing.Relation(
+        endpoint="oidc",
+        interface="oauth",
+        remote_app_data={**OAUTH_RELATION_DATA_EXAMPLE, "client_secret_id": secret.id},
+    )
+    out = context.run(
+        context.on.relation_changed(oidc),
+        replace(out, relations=out.relations | {oidc}, secrets=out.secrets | {secret}),
+    )
+    assert out.unit_status == testing.ActiveStatus()
+
+    out = context.run(
+        context.on.relation_changed(out.get_relation(oidc.id)),
+        replace(out, relations=out.relations - {out.get_relation(primary.id)}),
+    )
+    assert isinstance(out.unit_status, testing.BlockedStatus)
+    assert testing.TCPPort(9102) in out.opened_ports
+
+    out = context.run(
+        context.on.relation_changed(out.get_relation(oidc.id)),
+        replace(out, relations=out.relations - {out.get_relation(metrics.id)}),
+    )
+    assert isinstance(out.unit_status, testing.BlockedStatus)
+    assert testing.TCPPort(9102) not in out.opened_ports
