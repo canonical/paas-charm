@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* fix: Order RabbitMQ units by unit number when building `RABBITMQ_CONNECT_STRINGS`, and
+  take `RABBITMQ_HOSTNAME` from the lowest-numbered unit, so unchanged relation data gives
+  the same environment variables on every reconciliation.
 * fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
   read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
   variables are removed or updated promptly.
