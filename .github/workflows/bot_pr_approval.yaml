@@ -6,7 +6,7 @@ on:
 jobs:
   bot_pr_approval:
     if: github.event.pull_request.user.login != 'github-actions[bot]'
-    uses: canonical/operator-workflows/.github/workflows/bot_pr_approval.yaml@3046da45237aa86dcdcd83c299e1380842b473cc  # main
+    uses: canonical/operator-workflows/.github/workflows/bot_pr_approval.yaml@d6475f2b2fcc585a433000022f479cb7e8805a32  # main
     permissions:
       pull-requests: write
     secrets: inherit
