@@ -97,7 +97,44 @@ Use ``relations`` to set static values that the charm sends to related applicati
 Keys are endpoint names declared under ``requires`` in ``charmcraft.yaml``. These values
 are packaged with the charm and cannot be changed with ``juju config``.
 
-Only endpoints that use the ``oauth`` interface accept settings:
+Endpoints that use the ``ingress`` or ``oauth`` interface accept settings. Endpoints
+that aren't listed use the defaults. The charm rejects unknown keys, endpoints that
+aren't declared, and endpoints that use another interface.
+
+Ingress endpoints
+~~~~~~~~~~~~~~~~~
+
+Any endpoint declared under ``requires`` with ``interface: ingress`` is managed by the
+charm. You can declare multiple ``ingress`` endpoints to expose different ports or
+services from the same charm. The ``ingress`` endpoint is the primary ingress used for
+``BASE_URL`` and OAuth redirects; additional ingress endpoints do not affect ``BASE_URL``
+or OAuth readiness. Every ingress endpoint asks the ingress provider to strip the
+matched path prefix before forwarding requests, like the primary ingress.
+
+.. code-block:: yaml
+
+    relations:
+      metrics-ingress:
+        port: 9102
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Type
+     - Default
+     - Description
+   * - ``port``
+     - Integer
+     - Workload application port
+     - Workload port that the ingress provider routes this endpoint to (between 1 and
+       65535). Only additional ingress endpoints accept it: the primary ``ingress`` endpoint
+       always uses the application port, and the charm rejects ``relations.ingress.port``.
+       The ingress provider decides the external port and the routing. When the relation is
+       established, the charm also opens this TCP port on the unit.
+
+OAuth endpoints
+~~~~~~~~~~~~~~~
 
 .. code-block:: yaml
 
@@ -123,10 +160,6 @@ Only endpoints that use the ``oauth`` interface accept settings:
      - ``[openid, profile, email]``
      - Scopes requested from the OAuth provider. Must include ``openid``. Scopes must
        be non-empty and must not contain whitespace.
-
-Endpoints using the ``oauth`` interface that aren't listed use the defaults.
-The charm rejects unknown keys, endpoints that aren't declared, and endpoints that
-use another interface.
 
 Once the OAuth client is available, the charm passes the redirect path and space-separated
 scopes to the workload as ``<PREFIX>_<ENDPOINT>_REDIRECT_PATH`` and

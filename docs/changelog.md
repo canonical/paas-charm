@@ -15,8 +15,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## 2.0.0b4 - 2026-12-07
 
+* feat: Support multiple `ingress` relations in `PaasCharm` with a `port`
+  setting under `relations.<endpoint>` in `paas-config.yaml` for additional ingress endpoints,
+  opening configured TCP ports on the unit for related ingress endpoints while keeping the
+  `ingress` endpoint as primary for `BASE_URL` and OAuth. The primary `ingress` endpoint always
+  uses the application port. Every ingress endpoint strips the path prefix, like the primary
+  ingress.
 * refactor: Move the OpenFGA relation to the custom relations framework. A built-in
   `openfga` endpoint declared with an interface other than `openfga` now raises
   `InvalidRelationInterfaceError`.
