@@ -37,7 +37,7 @@ from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.springboot.charm import SpringBootApp, SpringValkeyRelation
 from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
 from paas_charm.valkey import ValkeyRelation
-from tests.unit.flask.constants import SMTP_RELATION_DATA_EXAMPLE
+from tests.unit.flask.constants import OPENFGA_RELATION_DATA_EXAMPLE, SMTP_RELATION_DATA_EXAMPLE
 
 
 @pytest.mark.parametrize(
@@ -571,6 +571,36 @@ def test_custom_subclass_of_builtin_excluded_from_templates(
         out.get_container("app").plan.services["flask"].environment["BUCKET"] == "builtin-bucket"
     )
     assert not called
+
+
+def test_openfga_template_fields(context_factory, flask_base_state):
+    """Render relations.openfga fields from the built-in wrapper and fall back when absent."""
+    context = context_factory(
+        FlaskCharm,
+        paas_config=PaasConfig(
+            env={
+                "FGA_STORE": "{{ relations.openfga.store_id }}",
+                "FGA_STORE_DEFAULT": "{{ relations.openfga.store_id | default('unset') }}",
+            }
+        ),
+    )
+    out_absent = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+    env_absent = out_absent.get_container("app").plan.services["flask"].environment
+    assert "FGA_STORE" not in env_absent
+    assert env_absent["FGA_STORE_DEFAULT"] == "unset"
+
+    openfga = testing.Relation(
+        endpoint="openfga",
+        interface="openfga",
+        remote_app_data=OPENFGA_RELATION_DATA_EXAMPLE,
+    )
+    state = testing.State(
+        **{**flask_base_state, "relations": [*flask_base_state["relations"], openfga]}
+    )
+    out_related = context.run(context.on.relation_changed(openfga), state)
+    env_related = out_related.get_container("app").plan.services["flask"].environment
+    assert env_related["FGA_STORE"] == OPENFGA_RELATION_DATA_EXAMPLE["store_id"]
+    assert env_related["FGA_STORE_DEFAULT"] == OPENFGA_RELATION_DATA_EXAMPLE["store_id"]
 
 
 def test_template_namespaces(tmp_path):
