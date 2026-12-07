@@ -113,7 +113,10 @@ def test_multiple_ingress_relations_same_hostname(
     ingress_provider: tuple[str, str],
     session_with_retry: requests.Session,
 ):
-    """Verify two ingress relations on one hostname route by path to different ports."""
+    """Verify two ingress relations on one hostname route by path to different ports.
+
+    The provider strips the matched prefix, so /stats/metrics reaches the exporter as /metrics.
+    """
     gateway_app, _ = ingress_provider
     metrics_configurator = "metrics-configurator"
     session_with_retry.mount("https://", session_with_retry.get_adapter("http://"))
@@ -123,7 +126,7 @@ def test_multiple_ingress_relations_same_hostname(
         app=metrics_configurator,
         channel="latest/stable",
         trust=True,
-        config={"hostname": HOSTNAME, "paths": "/metrics"},
+        config={"hostname": HOSTNAME, "paths": "/stats"},
     )
     juju.integrate(f"{metrics_configurator}:gateway-route", f"{gateway_app}:gateway-route")
     try:
@@ -144,7 +147,7 @@ def test_multiple_ingress_relations_same_hostname(
                     timeout=30,
                 )
                 metrics_response = session_with_retry.get(
-                    f"https://{HOSTNAME}/metrics",
+                    f"https://{HOSTNAME}/stats/metrics",
                     verify=False,
                     timeout=30,
                 )
