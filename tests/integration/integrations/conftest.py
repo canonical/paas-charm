@@ -788,7 +788,12 @@ def pin_dns(hostname: str, ip: str):
 
 
 @contextlib.contextmanager
-def ingress_relation(juju: jubilant.Juju, app: App, ingress_provider: tuple[str, str]):
+def ingress_relation(
+    juju: jubilant.Juju,
+    app: App,
+    ingress_provider: tuple[str, str],
+    relation_name: str = "ingress",
+):
     """Relate ``app`` to the ingress configurator, cleaning up on exit.
 
     configurator:ingress accepts a single relation, so the relation is always
@@ -797,7 +802,7 @@ def ingress_relation(juju: jubilant.Juju, app: App, ingress_provider: tuple[str,
     """
     gateway_app, configurator_app = ingress_provider
     try:
-        juju.integrate(app.name, configurator_app)
+        juju.integrate(f"{app.name}:{relation_name}", f"{configurator_app}:ingress")
     except jubilant.CLIError as err:
         if "already exists" not in err.stderr:
             raise
@@ -809,7 +814,7 @@ def ingress_relation(juju: jubilant.Juju, app: App, ingress_provider: tuple[str,
         )
         yield
     finally:
-        juju.remove_relation(app.name, configurator_app)
+        juju.remove_relation(f"{app.name}:{relation_name}", f"{configurator_app}:ingress")
         juju.wait(
             lambda status: (
                 app.name

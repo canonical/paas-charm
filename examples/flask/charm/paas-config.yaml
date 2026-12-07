@@ -32,6 +32,8 @@ prometheus:
           labels:
             role: "scheduler"
 relations:
+  metrics-ingress:
+    port: 9102
   oidc:
     redirect-path: /callback
     scopes: [openid, profile, email]

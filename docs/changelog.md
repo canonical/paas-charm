@@ -16,11 +16,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-
 * feat: The `opensearch` relation writes the provider's CA chain to
   `/tmp/paas-charm/opensearch-ca.pem` in the workload container and passes its path in
   `OPENSEARCH_TLS_CA_FILE`, for clients that only accept a CA file, such as `opensearch-py`.
   `OPENSEARCH_TLS_CA` still holds the inline PEM chain.
+
+## 2.0.0b4 - 2026-12-04
+
+* feat: Support multiple `ingress` relations in `PaasCharm` with a `port`
+  setting under `relations.<endpoint>` in `paas-config.yaml` for additional ingress endpoints,
+  opening configured TCP ports on the unit for related ingress endpoints while keeping the
+  `ingress` endpoint as primary for `BASE_URL` and OAuth. The primary `ingress` endpoint always
+  uses the application port. Every ingress endpoint strips the path prefix, like the primary
+  ingress.
 * fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
   read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
   variables are removed or updated promptly.
