@@ -9,7 +9,6 @@ import pathlib
 import typing
 
 import ops
-from charmlibs.interfaces.openfga import OpenFGARequires
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequiresEvent
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from ops import RelationMeta
@@ -35,6 +34,7 @@ from paas_charm.exceptions import (
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
 from paas_charm.oauth import PaaSOAuthRequirer
 from paas_charm.observability import Observability
+from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.paas_config import (
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
@@ -83,6 +83,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         SamlRelation,
         SmtpRelation,
         OpenSearchRelation,
+        OpenfgaRelation,
         TracingRelation,
     ]
 
@@ -139,7 +140,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._database_requirers = make_database_requirers(self, self.app.name)
 
         self._rabbitmq = self._init_rabbitmq(requires)
-        self._openfga = self._init_openfga(requires)
         self._http_proxy = self._init_http_proxy(requires)
 
         self._database_migration = DatabaseMigration(
@@ -221,7 +221,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                     requires=requires,
                     peers=self.framework.meta.peers,
                     has_rabbitmq=self._rabbitmq is not None,
-                    has_openfga=self._openfga is not None,
                     has_http_proxy=self._http_proxy is not None,
                     has_oauth=self._oauth is not None,
                     database_endpoints=self._database_requirers,
@@ -290,23 +289,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             self.framework.observe(_rabbitmq.on.departed, self._reconcile_without_migrations)
 
         return _rabbitmq
-
-    def _init_openfga(self, requires: dict[str, RelationMeta]) -> "OpenFGARequires | None":
-        """Initialize the OpenFGA relations if its required.
-
-        Args:
-            requires: relation requires dictionary from metadata
-
-        Returns:
-            Returns the OpenFGA relation or None
-        """
-        openfga = None
-        if "openfga" in requires and requires["openfga"].interface_name == "openfga":
-            openfga = OpenFGARequires(self, self.app.name)
-            self.framework.observe(
-                openfga.on.openfga_store_created, self._reconcile_without_migrations
-            )
-        return openfga
 
     def _init_oauth(self, requires: dict[str, RelationMeta]) -> "PaaSOAuthRequirer | None":
         """Initialize the OAuth relation if its required.
@@ -584,19 +566,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             if not requires["rabbitmq"].optional:
                 yield "rabbitmq"
 
-    def _missing_required_storage_integrations(
-        self, requires: dict[str, RelationMeta], charm_state: CharmState
-    ) -> typing.Generator:
-        """Return required storage integrations.
-
-        Args:
-            requires: relation requires dictionary from metadata
-            charm_state: current charm state
-        """
-        if self._openfga and not charm_state.integrations.openfga:
-            if not requires["openfga"].optional:
-                yield "openfga"
-
     def _missing_required_other_integrations(
         self, requires: dict[str, RelationMeta], charm_state: CharmState
     ) -> typing.Generator:
@@ -644,7 +613,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         """
         requires = self.framework.meta.requires
         yield from self._missing_required_database_integrations(requires, charm_state)
-        yield from self._missing_required_storage_integrations(requires, charm_state)
         yield from self._missing_required_other_integrations(requires, charm_state)
 
     def _reconcile(self, rerun_migrations: bool = False) -> None:
@@ -718,7 +686,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             integration_requirers=IntegrationRequirers(
                 databases=self._database_requirers,
                 rabbitmq=self._rabbitmq,
-                openfga=self._openfga,
                 oauth=self._oauth,
                 http_proxy=self._http_proxy,
                 ingress=self._ingress,

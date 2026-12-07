@@ -436,9 +436,9 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     """A built-in endpoint name alone does not bind a template schema."""
     context = context_factory(
         FlaskCharm,
-        relation_interfaces={"openfga": "another_interface"},
+        relation_interfaces={"rabbitmq": "another_interface"},
         paas_config=PaasConfig(
-            env={"FGA_STORE": "{{ relations.openfga.store_id | default('off') }}"}
+            env={"RABBIT_HOST": "{{ relations.rabbitmq.hostname | default('off') }}"}
         ),
     )
     with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:

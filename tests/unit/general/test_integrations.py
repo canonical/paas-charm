@@ -11,7 +11,6 @@ from types import NoneType
 from unittest.mock import MagicMock, patch
 
 import pytest
-from charmlibs.interfaces.openfga import OpenfgaProviderAppData, OpenFGARequires
 from charmlibs.interfaces.smtp import (
     AuthType,
     SmtpRelationData,
@@ -219,23 +218,6 @@ def _test_integrations_env_parameters():
                 "MONGODB_DB_USERNAME": "testinguser",
             },
             id="MongoDB",
-        ),
-        pytest.param(
-            IntegrationsState(
-                openfga=OpenfgaProviderAppData(
-                    store_id="test-store-id",
-                    token="test-token",
-                    grpc_api_url="localhost:8081",
-                    http_api_url="localhost:8080",
-                )
-            ),
-            {
-                "FGA_GRPC_API_URL": "localhost:8081",
-                "FGA_HTTP_API_URL": "localhost:8080",
-                "FGA_STORE_ID": "test-store-id",
-                "FGA_TOKEN": "test-token",
-            },
-            id="OpenFGA",
         ),
         pytest.param(
             IntegrationsState(
@@ -527,56 +509,6 @@ def test_init_http_proxy(requires, expected_type):
         charm = unittest.mock.MagicMock()
         result = paas_charm.charm.PaasCharm._init_http_proxy(self=charm, requires=requires)
         assert isinstance(result, expected_type)
-
-
-@pytest.mark.parametrize(
-    "requires, expected_type",
-    [
-        pytest.param({}, NoneType, id="empty"),
-        pytest.param(
-            {
-                "openfga": RelationMeta(
-                    role=RelationRole.requires,
-                    relation_name="openfga",
-                    raw={"interface": "openfga", "limit": 1},
-                )
-            },
-            OpenFGARequires,
-            id="openfga",
-        ),
-    ],
-)
-def test_init_openfga(requires, expected_type):
-    """
-    arrange: Get the mock requires.
-    act: Run the _init_openfga function.
-    assert: It should return OpenfgaRequires when there is openfga integration, none otherwise.
-    """
-    charm = unittest.mock.MagicMock()
-    result = paas_charm.charm.PaasCharm._init_openfga(self=charm, requires=requires)
-    assert isinstance(result, expected_type)
-
-
-def test_init_openfga_uses_application_name():
-    """
-    arrange: Set the charm application name and OpenFGA relation metadata.
-    act: Run the _init_openfga function.
-    assert: The application name should be used as the OpenFGA store name.
-    """
-    charm = unittest.mock.MagicMock()
-    charm.app.name = "test-app"
-    requires = {
-        "openfga": RelationMeta(
-            role=RelationRole.requires,
-            relation_name="openfga",
-            raw={"interface": "openfga", "limit": 1},
-        )
-    }
-
-    with patch("paas_charm.charm.OpenFGARequires") as openfga_requires:
-        paas_charm.charm.PaasCharm._init_openfga(self=charm, requires=requires)
-
-    openfga_requires.assert_called_once_with(charm, "test-app")
 
 
 def _test_missing_required_other_integrations_parameters():

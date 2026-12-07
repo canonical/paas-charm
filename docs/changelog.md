@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* refactor: Move the OpenFGA relation to the custom relations framework. A built-in
+  `openfga` endpoint declared with an interface other than `openfga` now raises
+  `InvalidRelationInterfaceError`.
 * fix: Reconcile the workload when the `valkey` relation is broken or when its endpoints,
   read-only endpoints, or authentication data change, so stale `VALKEY_*` environment
   variables are removed or updated promptly.

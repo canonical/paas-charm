@@ -6,10 +6,12 @@
 from unittest.mock import MagicMock
 
 import pytest
+from charmlibs.interfaces.openfga import OpenfgaProviderAppData
 from charmlibs.interfaces.smtp import SecretError, SmtpRelationData
 from pydantic import ValidationError
 
 from paas_charm.exceptions import RelationDataError
+from paas_charm.openfga import OpenfgaRelation
 from paas_charm.s3 import InvalidS3RelationDataError, S3Relation
 from paas_charm.saml import InvalidSAMLRelationDataError, SamlRelation
 from paas_charm.smtp import InvalidSmtpRelationDataError, SmtpRelation
@@ -359,3 +361,90 @@ def test_tracing_relation_ensure_ready_wraps_invalid_data():
     assert exc.value.__cause__ is error
     assert relation.get_relation_data() is None
     assert relation.gen_environment() == {}
+
+
+@pytest.mark.parametrize("optional", [True, False])
+def test_openfga_relation_ensure_ready_with_data(optional):
+    """
+    arrange: An OpenfgaRelation containing OpenFGA store information.
+    act: Call ensure_ready.
+    assert: Returns None without raising an exception.
+    """
+    relation = _make_relation(MagicMock(), OpenfgaRelation, "openfga", optional=optional)
+    relation._requirer = MagicMock()
+    assert relation.ensure_ready() is None
+    relation._requirer.get_store_info.assert_called_once_with()
+
+
+@pytest.mark.parametrize("optional", [True, False])
+def test_openfga_relation_not_ready_without_data(optional):
+    """
+    arrange: A configured OpenfgaRelation with no store information.
+    act: Call ensure_ready.
+    assert: Raises RelationDataError identifying the OpenFGA endpoint.
+    """
+    relation = _make_relation(MagicMock(), OpenfgaRelation, "openfga", optional=optional)
+    relation._requirer = MagicMock()
+    relation._requirer.get_store_info.return_value = None
+    with pytest.raises(RelationDataError, match="OpenFGA relation data is not ready") as exc:
+        relation.ensure_ready()
+    assert exc.value.relation == "openfga"
+
+
+def test_openfga_relation_ensure_ready_when_not_configured():
+    """
+    arrange: An OpenfgaRelation without a configured requirer.
+    act: Call ensure_ready.
+    assert: Returns None without raising an exception.
+    """
+    relation = _make_relation(MagicMock(), OpenfgaRelation, "openfga")
+    assert relation.ensure_ready() is None
+
+
+@pytest.mark.parametrize(
+    "relation_data, expected_env",
+    [
+        pytest.param(None, {}, id="No relation data"),
+        pytest.param(
+            OpenfgaProviderAppData.model_construct(
+                store_id="test-store-id",
+                token="test-token",
+                grpc_api_url="localhost:8081",
+                http_api_url="localhost:8080",
+            ),
+            {
+                "FGA_STORE_ID": "test-store-id",
+                "FGA_TOKEN": "test-token",
+                "FGA_GRPC_API_URL": "localhost:8081",
+                "FGA_HTTP_API_URL": "localhost:8080",
+            },
+            id="Minimum data",
+        ),
+        pytest.param(
+            OpenfgaProviderAppData.model_construct(
+                store_id="test-store-id",
+                token="test-token",
+                grpc_api_url="localhost:8081",
+                http_api_url="localhost:8080",
+                token_secret_id="secret:test-token-secret-id",
+            ),
+            {
+                "FGA_STORE_ID": "test-store-id",
+                "FGA_TOKEN": "test-token",
+                "FGA_GRPC_API_URL": "localhost:8081",
+                "FGA_HTTP_API_URL": "localhost:8080",
+            },
+            id="All OpenFGA data",
+        ),
+    ],
+)
+def test_openfga_relation_gen_environment(relation_data, expected_env):
+    """
+    arrange: An OpenfgaRelation whose requirer returns the given store information.
+    act: Call gen_environment.
+    assert: The expected environment variables are generated.
+    """
+    relation = _make_relation(MagicMock(), OpenfgaRelation, "openfga")
+    relation._requirer = MagicMock()
+    relation._requirer.get_store_info.return_value = relation_data
+    assert relation.gen_environment() == expected_env
