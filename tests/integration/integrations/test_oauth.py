@@ -53,7 +53,7 @@ def test_oauth_integrations(
     status = juju.status()
 
     if not relation_exists(status, app.name, "ingress", "traefik-public"):
-        juju.integrate(f"{app.name}", "traefik-public")
+        juju.integrate(f"{app.name}:ingress", "traefik-public")
 
     juju.wait(
         lambda status: relation_exists(status, app.name, "ingress", "traefik-public")
