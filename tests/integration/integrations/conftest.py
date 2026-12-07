@@ -718,6 +718,29 @@ def http_proxy_configurator_fixture(juju: jubilant.Juju, lxd_controller, lxd_mod
     return App(http_proxy_configurator)
 
 
+@pytest.fixture(scope="module", name="opensearch_app")
+def deploy_opensearch_fixture(juju: jubilant.Juju, lxd_controller, lxd_model) -> App:
+    """Deploy the OpenSearch machine charm with TLS, and consume its client endpoint."""
+    opensearch = "opensearch"
+    with jubilant_temp_controller(juju, lxd_controller, lxd_model):
+        if juju.status().apps.get(opensearch):
+            logger.info("opensearch already deployed")
+        else:
+            juju.deploy("self-signed-certificates", channel="1/stable")
+            juju.deploy(opensearch, channel="2/stable", base="ubuntu@22.04")
+            juju.integrate(f"{opensearch}:certificates", "self-signed-certificates:certificates")
+            juju.cli("offer", f"{opensearch}:opensearch-client", include_model=False)
+            juju.wait(
+                lambda status: jubilant.all_active(status, opensearch, "self-signed-certificates"),
+                timeout=20 * 60,
+                delay=10,
+            )
+    if opensearch not in juju.status().app_endpoints:
+        offer_name = f"{lxd_controller}:admin/{lxd_model}.{opensearch}"
+        juju.cli("consume", offer_name, include_model=False)
+    return App(opensearch)
+
+
 @pytest.fixture(scope="session")
 def browser_context_manager():
     """
@@ -765,7 +788,12 @@ def pin_dns(hostname: str, ip: str):
 
 
 @contextlib.contextmanager
-def ingress_relation(juju: jubilant.Juju, app: App, ingress_provider: tuple[str, str]):
+def ingress_relation(
+    juju: jubilant.Juju,
+    app: App,
+    ingress_provider: tuple[str, str],
+    relation_name: str = "ingress",
+):
     """Relate ``app`` to the ingress configurator, cleaning up on exit.
 
     configurator:ingress accepts a single relation, so the relation is always
@@ -774,7 +802,7 @@ def ingress_relation(juju: jubilant.Juju, app: App, ingress_provider: tuple[str,
     """
     gateway_app, configurator_app = ingress_provider
     try:
-        juju.integrate(app.name, configurator_app)
+        juju.integrate(f"{app.name}:{relation_name}", f"{configurator_app}:ingress")
     except jubilant.CLIError as err:
         if "already exists" not in err.stderr:
             raise
@@ -786,7 +814,7 @@ def ingress_relation(juju: jubilant.Juju, app: App, ingress_provider: tuple[str,
         )
         yield
     finally:
-        juju.remove_relation(app.name, configurator_app)
+        juju.remove_relation(f"{app.name}:{relation_name}", f"{configurator_app}:ingress")
         juju.wait(
             lambda status: (
                 app.name

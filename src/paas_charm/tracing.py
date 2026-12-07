@@ -12,6 +12,7 @@ from charmlibs.interfaces.tracing import (
 )
 from pydantic import AnyUrl, BaseModel, ValidationError
 
+from paas_charm import env_templates
 from paas_charm.exceptions import (
     InvalidRelationDataError,
     InvalidRelationInterfaceError,
@@ -157,6 +158,14 @@ class TracingRelation(CustomRelation):
             A mapping of environment variable names to values (default ``{}``).
         """
         return self._generate_tracing_env(self.get_relation_data())
+
+    def template_fields(self) -> dict[str, str]:
+        """Return the values exposed to ``env`` templates in ``paas-config.yaml``.
+
+        Returns:
+            The tracing relation data fields.
+        """
+        return env_templates.model_fields(self.get_relation_data())
 
     @staticmethod
     def _generate_tracing_env(
