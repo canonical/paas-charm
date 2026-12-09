@@ -270,7 +270,7 @@ through below.
   - An example for how to use the integration within an app.
 
 - The proposed implementation in `paas-app`. Take a look at
-    [`charm.py`](paas_charm/_gunicorn/charm.py) for `gunicorn` based
+    [`charm.py`](src/paas_charm/_gunicorn/charm.py) for `gunicorn` based
     frameworks for integration examples.
 
 1. Update the
@@ -283,8 +283,12 @@ through below.
 
 ## Add a framework
 
-There are a few recommended steps to add a new framework which we'll go through
-below.
+The [How to add a new framework](https://canonical.com/juju/docs/12-factor/latest/how-to/add-new-framework/)
+guide is the source of truth for the process: describing your use case, getting the
+work onto the roadmap, and the order of implementation across Rockcraft, `paas-charm`
+and Charmcraft. Read it first. If it disagrees with this section, the guide wins.
+
+The steps below cover the technical work for each repository.
 
 1. Please write a proposal on the
   [charm topic on Discourse](https://discourse.charmhub.io/c/charm/41). This
@@ -314,7 +318,7 @@ below.
   framework.
 1. Raise a pull request to this repository adding a new parent class that can be
   used by the app charms. The following is the
-  [example for flask](./paas_charm/flask/charm.py).
+  [example for flask](src/paas_charm/flask/charm.py).
 1. Raise a pull request to
   [charmcraft](https://github.com/canonical/charmcraft) adding a new extension
   and profile for the framework. This is the flask
