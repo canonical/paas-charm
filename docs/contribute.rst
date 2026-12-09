@@ -23,6 +23,8 @@ Here's how and why you can get involved:
 
 
 The guidelines below will help keep your contributions effective and meaningful.
+If you're stuck or have a question about contributing, see
+:ref:`Get support <how_to_get_support>` for the best ways to reach us.
 
 
 Code of conduct
@@ -37,15 +39,123 @@ Canonical contributor agreement
 Canonical welcomes contributions to the 12-factor app support project. Please check out our
 `contributor agreement <https://canonical.com/legal/contributors>`_ if you're interested in contributing to the solution.
 
+Submissions
+-----------
+
+If you want to address an issue or a bug in the 12-factor project,
+notify in advance the people involved to avoid confusion;
+also, reference the issue or bug number when you submit the changes.
+
+- `Fork
+  <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks>`_
+  our `GitHub repository <https://github.com/canonical/paas-charm>`_
+  and add the changes to your fork,
+  properly structuring your commits,
+  providing detailed commit messages
+  and signing your commits.
+
+- Make sure the updated project builds and runs without warnings or errors;
+  this includes linting, documentation, code and tests.
+
+- If you are adding a feature that interacts with the filesystem, please include an integration test for it,
+  ensuring that it runs as a non-root user. You can add the test in the 'tests/integration/general' folder.
+
+- Submit the changes as a `pull request (PR)
+  <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork>`_.
+
+
+Your changes will be reviewed in due time;
+if approved, they will be eventually merged.
+
+
+Describing pull requests
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+To be properly considered, reviewed and merged,
+your pull request must provide the following details:
+
+- **Title**: Summarize the change in a short, descriptive title.
+
+- **What this PR does**: Describe the problem that your pull request solves.
+  Mention any new features, bug fixes or refactoring.
+
+- **Why we need it**: Explain why the change is needed.
+
+- **Checklist**: Complete the items in the checklist relevant to your pull request.
+
+Signing commits
+~~~~~~~~~~~~~~~
+
+To improve contribution tracking, we use the
+`Canonical contributor license agreement <https://assets.ubuntu.com/v1/ff2478d1-Canonical-HA-CLA-ANY-I_v1.2.pdf>`_
+(CLA) as a legal sign-off, and we require all commits to have verified signatures.
+
+Canonical contributor agreement
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The CLA sign-off is simple line at the
+end of the commit message certifying that you wrote it
+or have the right to commit it as an open-source contribution.
+
+Verified signatures on commits
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+All commits in a pull request must have cryptographic (verified) signatures.
+To add signatures on your commits, follow the
+`GitHub documentation <https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits>`_.
+
+
+AI usage
+~~~~~~~~
+
+You are free to use any tools you want while preparing your contribution, including
+AI, provided that you do so lawfully and ethically. 
+
+Avoid using AI to complete issues marked with "good first issues" label or
+`Canonical Open Documentation Academy issues <https://github.com/canonical/open-documentation-academy/issues>`_.
+The purpose of these issues is to provide newcomers with opportunities to
+contribute to our projects and gain coding and documentation skills. Using AI to
+complete these tasks undermines their purpose.
+
+If you use AI to help with your pull requests, be mindful. Avoid submitting contributions
+with entirely AI-generated documentation. The human aspect of documentation is
+important to us, and that includes tone, syntax, perspectives, and the
+occasional typo. 
+
+Some examples of valid AI assistance includes:
+
+* Checking for spelling or grammar errors
+* Drafting plans or outlines
+* Checking that your contribution aligns with the Canonical style guide
+
+We have created instructions and tools that you can provide AI while preparing
+your contribution in `copilot-collections <https://github.com/canonical/copilot-collections>`_: 
+
+* `Documentation instructions <https://github.com/canonical/copilot-collections/tree/main/assets/instructions/documentation>`_
+* `Documentation skills <https://github.com/canonical/copilot-collections/tree/main/skills>`_
+
+While it isn't necessary to use ``copilot-collections`` while preparing your
+contribution, these files contain details about our documentation standards and
+practices that will help the AI avoid common pitfalls when interacting with our
+projects. By using these tools, you can avoid longer review times and nitpicks.
+
+If you choose to use AI, please disclose this information to us by indicating
+AI usage in the PR description (for instance, marking the checklist item about
+AI usage). You don't need to go into explicit details about how and where you used AI.
+
+Avoid submitting contributions that you don't fully understand.
+You are responsible for the entire contribution, including the AI-assisted portions.
+You must be willing to engage in discussion and respond to any questions, comments,
+or suggestions we may have.
+
 Contributing code
 -----------------
 
 Guidance for contributing code to ``paas-charm`` lives in
 `CONTRIBUTING.md <https://github.com/canonical/paas-charm/blob/main/CONTRIBUTING.md>`_
 in the repository, next to the code it describes. It covers setting up a development
-environment, formatting and linting, running unit and integration tests, the changelog,
-submitting and describing pull requests, signing commits, and using AI for code
-contributions.
+environment, formatting and linting, running unit and integration tests, and the
+changelog.
 
 Contributing to the documentation
 ---------------------------------
@@ -268,56 +378,3 @@ to the CODA repository that you can volunteer for and complete. These issues tou
 documentation in this repository, `canonical/rockcraft <https://github.com/canonical/rockcraft>`_,
 and `canonical/charmcraft <https://github.com/canonical/charmcraft>`_. Before submitting your
 changes, review and follow the contributing guidelines in the specific repository.
-
-AI usage
-~~~~~~~~
-
-You are free to use any tools you want while preparing your contribution, including
-AI, provided that you do so lawfully and ethically.
-
-The following guidance applies to documentation contributions. For code
-contributions, see the AI section of
-`CONTRIBUTING.md <https://github.com/canonical/paas-charm/blob/main/CONTRIBUTING.md>`_.
-
-Avoid using AI to complete issues marked with "good first issues" label or
-`Canonical Open Documentation Academy issues <https://github.com/canonical/open-documentation-academy/issues>`_.
-The purpose of these issues is to provide newcomers with opportunities to
-contribute to our projects and gain coding and documentation skills. Using AI to
-complete these tasks undermines their purpose.
-
-If you use AI to help with your pull requests, be mindful. Avoid submitting contributions
-with entirely AI-generated documentation. The human aspect of documentation is
-important to us, and that includes tone, syntax, perspectives, and the
-occasional typo.
-
-Some examples of valid AI assistance includes:
-
-* Checking for spelling or grammar errors
-* Drafting plans or outlines
-* Checking that your contribution aligns with the Canonical style guide
-
-We have created instructions and tools that you can provide AI while preparing
-your contribution in `copilot-collections <https://github.com/canonical/copilot-collections>`_:
-
-* `Documentation instructions <https://github.com/canonical/copilot-collections/tree/main/assets/instructions/documentation>`_
-* `Documentation skills <https://github.com/canonical/copilot-collections/tree/main/skills>`_
-
-While it isn't necessary to use ``copilot-collections`` while preparing your
-contribution, these files contain details about our documentation standards and
-practices that will help the AI avoid common pitfalls when interacting with our
-projects. By using these tools, you can avoid longer review times and nitpicks.
-
-If you choose to use AI, please disclose this information to us by indicating
-AI usage in the PR description (for instance, marking the checklist item about
-AI usage). You don't need to go into explicit details about how and where you used AI.
-
-Avoid submitting contributions that you don't fully understand.
-You are responsible for the entire contribution, including the AI-assisted portions.
-You must be willing to engage in discussion and respond to any questions, comments,
-or suggestions we may have.
-
-Need help?
-----------
-
-If you're stuck or have a question about contributing, see
-:ref:`Get support <how_to_get_support>` for the best ways to reach us.
