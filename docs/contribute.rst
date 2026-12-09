@@ -112,7 +112,7 @@ How to refer to the project
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 When you contribute documentation to the project, refer to the tooling as
-"12-factor app support" or "12-factor framework support", with a lowercase "f". If you contribute
+"12-factor app support" or "12-factor framework support". If you contribute
 to the documentation on `Charmcraft <https://github.com/canonical/charmcraft/>`_
 or `Rockcraft <https://github.com/canonical/rockcraft/>`_, specify that the
 tooling is natively supported in Charmcraft or Rockcraft respectively.
