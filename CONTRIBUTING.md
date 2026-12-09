@@ -1,6 +1,12 @@
 # Contributing
 
-This document explains the processes and practices recommended for contributing enhancements to the Paas Charm Operator.
+This document explains the processes and practices recommended for contributing code
+to `paas-charm`, the library behind 12-factor app support.
+
+To contribute to the documentation, see
+[Contribute to this documentation](https://canonical.com/juju/docs/12-factor/latest/contribute/)
+(source: [`docs/contribute.rst`](docs/contribute.rst)). Code contribution guidance lives here,
+next to the code, so that it's visible in the repository and on GitHub.
 
 ## Overview
 
@@ -24,11 +30,20 @@ This document explains the processes and practices recommended for contributing 
 When contributing, you must abide by the
 [Ubuntu Code of Conduct](https://ubuntu.com/community/ethos/code-of-conduct).
 
-## Changelog
+## Releases and versions
+
+This project uses [semantic versioning](https://semver.org/);
+major releases occur once or twice a year.
+
+### Changelog
 
 Please ensure that any new feature, fix, or significant change is documented by
-adding an entry to the [CHANGELOG.md](docs/changelog.md) file. Use the date of the
-contribution as the header for new entries.
+adding an entry under the `## [Unreleased]` heading of the
+[changelog](docs/changelog.md). Edit `docs/changelog.md` directly: the root
+`CHANGELOG.md` is a symbolic link to it. The changelog is also published as part of
+the documentation, so see
+[Contribute to this documentation](https://canonical.com/juju/docs/12-factor/latest/contribute/)
+for the formatting rules that apply to it.
 
 To learn more about changelog best practices, visit [Keep a Changelog](https://keepachangelog.com/).
 
@@ -44,20 +59,35 @@ also, reference the issue or bug number when you submit the changes.
   providing detailed commit messages and signing your commits.
 - Make sure the updated project builds and runs without warnings or errors;
   this includes linting, documentation, code and tests.
+- If you are adding a feature that interacts with the filesystem, please include an
+  integration test for it, ensuring that it runs as a non-root user. Add the test to the
+  `tests/integration/general/` directory.
 - Submit the changes as a
   [pull request (PR)](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork).
 
 Your changes will be reviewed in due time; if approved, they will be eventually merged.
+
+### Describing pull requests
+
+To be properly considered, reviewed and merged,
+your pull request must provide the following details:
+
+- **Title**: Summarize the change in a short, descriptive title.
+- **What this PR does**: Describe the problem that your pull request solves.
+  Mention any new features, bug fixes or refactoring.
+- **Why we need it**: Explain why the change is needed.
+- **Checklist**: Complete the items in the checklist relevant to your pull request.
 
 ### AI
 
 You are free to use any tools you want while preparing your contribution, including
 AI, provided that you do so lawfully and ethically.
 
-Avoid using AI to complete issues tagged with the "good first issues" label. The
-purpose of these issues is to provide newcomers with opportunities to contribute
-to our projects and gain coding skills. Using AI to complete these tasks
-undermines their purpose.
+Avoid using AI to complete issues tagged with the "good first issues" label or
+[Canonical Open Documentation Academy issues](https://github.com/canonical/open-documentation-academy/issues).
+The purpose of these issues is to provide newcomers with opportunities to contribute
+to our projects and gain coding and documentation skills. Using AI to complete these
+tasks undermines their purpose.
 
 We have created instructions and tools that you can provide AI while preparing your contribution: [`copilot-collections`](https://github.com/canonical/copilot-collections)
 
@@ -123,6 +153,13 @@ directly with `uv`:
 uvx tox -e unit
 ```
 
+Alternatively, you can use the environments created by `tox`:
+
+```shell
+uvx tox --notest -e unit
+source .tox/unit/bin/activate
+```
+
 Integration tests run locally through [`canonical/charm-ci`](https://github.com/canonical/charm-ci)
 (the `opcli` CLI plus [spread](https://github.com/canonical/spread)), the same path CI uses.
 Install `opcli` and the rest of the local development tooling:
@@ -151,11 +188,28 @@ that can be used for linting and formatting code when you're preparing contribut
 - `uvx tox -e static`: Runs other checks such as `bandit` for security issues.
 - `uvx tox -e unit`: Runs the unit tests.
 
+To run a single unit test, pass its node ID after `--`:
+
+```shell
+uvx tox -e unit -- tests/unit/flask/test_charm.py::test_flask_pebble_layer
+```
+
 #### Integration tests
 
 Integration tests run locally through `canonical/charm-ci` (`opcli` + `spread`), the same
 way they run in CI. You must build the artifacts first, because
 [`tests/integration/conftest.py`](tests/integration/conftest.py) reads `artifacts.build.yaml`.
+
+Test modules live under `tests/integration/`, grouped by framework (for example,
+`tests/integration/flask/`), with cross-framework tests in `tests/integration/general/`
+and integration-specific tests in `tests/integration/integrations/`.
+The `tests/integration-juju3/` and `tests/integration-juju4/` names used below are
+spread suites defined in [`spread.yaml`](spread.yaml), not directories:
+
+- `tests/integration-juju3/` runs every test discovered under `tests/integration/` with Juju 3.
+- `tests/integration-juju4/` runs a smaller, explicitly listed set of modules with Juju 4 and
+  skips tests marked `juju4_incompatible`. When you add a module that should run on Juju 4,
+  add it to this suite in `spread.yaml`.
 
 The recommended flow runs the tests on a local LXD VM, mirroring CI:
 
@@ -173,6 +227,30 @@ For faster iteration you can run pytest directly against the current host:
 To run the test with Juju 4 instead, use `--suite tests/integration-juju4/`.
 
 See the [charm-ci README](https://github.com/canonical/charm-ci) for the full reference.
+
+### Code structure
+
+- **Check linked code elements**:
+  Check that coupled code elements, files and directories are adjacent.
+  For instance, store test data close to the corresponding test code.
+- **Group variable declaration and initialization**:
+  Declare and initialize variables together
+  to improve code organization and readability.
+- **Split large expressions**:
+  Break down large expressions into smaller self-explanatory parts.
+  Use multiple variables where appropriate to make the code more understandable
+  and choose names that reflect their purpose.
+- **Use blank lines for logical separation**:
+  Insert a blank line between two logically separate sections of code.
+  This improves its structure and makes it easier to understand.
+- **Avoid nested conditions**:
+  Avoid nesting conditions to improve readability and maintainability.
+- **Remove dead code and redundant comments**:
+  Drop unused or obsolete code and comments.
+  This promotes a cleaner code base and reduces confusion.
+- **Normalize symmetries**:
+  Treat identical operations consistently, using a uniform approach.
+  This also improves consistency and readability.
 
 ## Add an integration
 

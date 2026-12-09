@@ -31,129 +31,21 @@ Code of conduct
 When contributing, you must abide by the
 `Ubuntu Code of Conduct <https://ubuntu.com/community/ethos/code-of-conduct>`_.
 
-.. TODO: Do we link the `IS Charms contributing guide <https://github.com/canonical/is-charms-contributing-guide>`_?
-
 Canonical contributor agreement
 -------------------------------
 
-Canonical welcomes contributions to the 12-Factor app support project. Please check out our
+Canonical welcomes contributions to the 12-factor app support project. Please check out our
 `contributor agreement <https://canonical.com/legal/contributors>`_ if you're interested in contributing to the solution.
 
-Releases and versions
----------------------
-
-The 12-factor app support project uses `semantic versioning <https://semver.org/>`_;
-major releases occur once or twice a year.
-
-Please ensure that any new feature, fix, or significant change is documented by
-adding an entry to the `CHANGELOG.md <https://github.com/canonical/paas-charm/blob/main/CHANGELOG.md>`_ file.
-
-To learn more about changelog best practices, visit `Keep a Changelog <https://keepachangelog.com/>`_.
-
-
-Environment setup
+Contributing code
 -----------------
 
-To make contributions to this charm, you'll need a working
-:ref:`development setup <juju:set-things-up>`.
-
-The code for this charm can be downloaded as follows:
-
-.. code::
-
-    git clone https://github.com/canonical/paas-charm
-
-This project uses `uv <https://docs.astral.sh/uv/>`_ to manage its Python
-dependencies and `tox <https://tox.wiki/>`_ (via the ``tox-uv`` plugin) to run
-its test environments. Install ``uv`` first, then install ``tox``:
-
-.. code-block::
-
-    uv tool install tox --with tox-uv
-
-Dependencies are declared in ``pyproject.toml`` and pinned in ``uv.lock``. To
-create a development environment for a given dependency group and run commands
-inside it directly with ``uv``:
-
-.. code-block::
-
-    uvx tox -e unit
-
-Alternatively, you can use the environments created by ``tox``:
-
-.. code-block::
-
-    tox --notest -e unit
-    source .tox/unit/bin/activate
-
-Whenever you change dependencies in ``pyproject.toml``, regenerate and commit
-the lock file with ``uv lock``.
-
-Submissions
------------
-
-If you want to address an issue or a bug in the 12-factor project,
-notify in advance the people involved to avoid confusion;
-also, reference the issue or bug number when you submit the changes.
-
-- `Fork
-  <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks>`_
-  our `GitHub repository <https://github.com/canonical/paas-charm>`_
-  and add the changes to your fork,
-  properly structuring your commits,
-  providing detailed commit messages
-  and signing your commits.
-
-- Make sure the updated project builds and runs without warnings or errors;
-  this includes linting, documentation, code and tests.
-
-- If you are adding a feature that interacts with the filesystem, please include an integration test for it,
-  ensuring that it runs as a non-root user. You can add the test in the 'tests/integration/general' folder.
-
-- Submit the changes as a `pull request (PR)
-  <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork>`_.
-
-
-Your changes will be reviewed in due time;
-if approved, they will be eventually merged.
-
-
-Describing pull requests
-~~~~~~~~~~~~~~~~~~~~~~~~
-
-To be properly considered, reviewed and merged,
-your pull request must provide the following details:
-
-- **Title**: Summarize the change in a short, descriptive title.
-
-- **What this PR does**: Describe the problem that your pull request solves.
-  Mention any new features, bug fixes or refactoring.
-
-- **Why we need it**: Explain why the change is needed.
-
-- **Checklist**: Complete the items in the checklist relevant to your pull request.
-
-Signing commits
-~~~~~~~~~~~~~~~
-
-To improve contribution tracking, we use the
-`Canonical contributor license agreement <https://assets.ubuntu.com/v1/ff2478d1-Canonical-HA-CLA-ANY-I_v1.2.pdf>`_
-(CLA) as a legal sign-off, and we require all commits to have verified signatures.
-
-Canonical contributor agreement
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-The CLA sign-off is simple line at the
-end of the commit message certifying that you wrote it
-or have the right to commit it as an open-source contribution.
-
-Verified signatures on commits
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-All commits in a pull request must have cryptographic (verified) signatures.
-To add signatures on your commits, follow the
-`GitHub documentation <https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits>`_.
-
+Guidance for contributing code to ``paas-charm`` lives in
+`CONTRIBUTING.md <https://github.com/canonical/paas-charm/blob/main/CONTRIBUTING.md>`_
+in the repository, next to the code it describes. It covers setting up a development
+environment, formatting and linting, running unit and integration tests, the changelog,
+submitting and describing pull requests, signing commits, and using AI for code
+contributions.
 
 AI usage
 ~~~~~~~~
@@ -273,59 +165,3 @@ changes, review and follow the contributing guidelines in the specific repositor
 .. seealso::
 
   :external+open-documentation-academy:doc:`Get started as a CODA contributor <docs/howto/get-started/index>`
-
-Code
-----
-
-.. note::
-
-  See `CONTRIBUTING.md <https://github.com/canonical/paas-charm/blob/main/CONTRIBUTING.md>`_
-  for more information on contributing to the source code. 
-
-Formatting and linting
-~~~~~~~~~~~~~~~~~~~~~~
-
-This project uses ``tox`` (via the ``tox-uv`` plugin) for managing test
-environments. Each environment installs its dependencies from the matching
-group in ``pyproject.toml`` using ``uv``. There are some pre-configured
-environments that can be used for linting and formatting code when you're
-preparing contributions to the charm:
-
-* ``tox``: Executes all of the basic checks and tests (``lint``, ``unit``, ``static``, and ``coverage-report``).
-* ``tox -e fmt``: Runs formatting using ``black`` and ``isort``.
-* ``tox -e lint``: Runs a range of static code analysis to check the code.
-* ``tox -e static``: Runs other checks such as ``bandit`` for security issues.
-
-Structure
-~~~~~~~~~
-
-- **Check linked code elements**:
-  Check that coupled code elements, files and directories are adjacent.
-  For instance, store test data close to the corresponding test code.
-
-- **Group variable declaration and initialization**:
-  Declare and initialize variables together
-  to improve code organization and readability.
-
-- **Split large expressions**:
-  Break down large expressions
-  into smaller self-explanatory parts.
-  Use multiple variables where appropriate
-  to make the code more understandable
-  and choose names that reflect their purpose.
-
-- **Use blank lines for logical separation**:
-  Insert a blank line between two logically separate sections of code.
-  This improves its structure and makes it easier to understand.
-
-- **Avoid nested conditions**:
-  Avoid nesting conditions to improve readability and maintainability.
-
-- **Remove dead code and redundant comments**:
-  Drop unused or obsolete code and comments.
-  This promotes a cleaner code base and reduces confusion.
-
-- **Normalize symmetries**:
-  Treat identical operations consistently, using a uniform approach.
-  This also improves consistency and readability.
-
