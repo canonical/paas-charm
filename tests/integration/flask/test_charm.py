@@ -232,7 +232,7 @@ def test_with_ingress(
     """
     gateway_app, configurator_app = ingress_provider
     try:
-        juju.integrate(flask_app.name, configurator_app)
+        juju.integrate(f"{flask_app.name}:ingress", f"{configurator_app}:ingress")
     except jubilant.CLIError as err:
         if "already exists" not in err.stderr:
             raise err

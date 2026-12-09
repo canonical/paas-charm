@@ -28,7 +28,6 @@ from paas_charm.template_context import apply_env_templates
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from charmlibs.interfaces.openfga import OpenfgaProviderAppData
 
     from paas_charm.databases import PaaSDatabaseRelationData
     from paas_charm.oauth import PaaSOAuthRelationData
@@ -83,30 +82,6 @@ class WorkloadConfig:  # pylint: disable=too-many-instance-attributes
         """
         unit_id = self.unit_name.split("/")[1]
         return unit_id == SCHEDULER_UNIT_NUMBER
-
-
-def generate_openfga_env(relation_data: "OpenfgaProviderAppData | None" = None) -> dict[str, str]:
-    """Generate environment variable from OpenFGA relation data.
-
-    Args:
-        relation_data: The charm OpenFGA integration relation data.
-
-    Returns:
-        OpenFGA environment mappings if OpenFGA requirer is available, empty
-        dictionary otherwise.
-    """
-    if not relation_data:
-        return {}
-    return {
-        k: v
-        for k, v in (
-            ("FGA_STORE_ID", relation_data.store_id),
-            ("FGA_TOKEN", relation_data.token),
-            ("FGA_GRPC_API_URL", relation_data.grpc_api_url),
-            ("FGA_HTTP_API_URL", relation_data.http_api_url),
-        )
-        if v is not None
-    }
 
 
 def generate_db_env(
@@ -221,14 +196,12 @@ class App:  # pylint: disable=too-many-instance-attributes
 
     Attributes:
         generate_db_env: Maps database connection information to environment variables.
-        generate_openfga_env: Maps OpenFGA connection information to environment variables.
         generate_rabbitmq_env: Maps RabbitMQ connection information to environment variables.
         generate_prometheus_env: Maps prometheus connection information to environment variables.
         generate_oauth_env: Maps OAuth connection information to environment variables.
     """
 
     generate_db_env = staticmethod(generate_db_env)
-    generate_openfga_env = staticmethod(generate_openfga_env)
     generate_rabbitmq_env = staticmethod(generate_rabbitmq_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
@@ -508,7 +481,6 @@ class App:  # pylint: disable=too-many-instance-attributes
             Environment variable mappings for each relation data.
         """
         env: dict[str, str] = {}
-        env.update(self.generate_openfga_env(relation_data=self._charm_state.integrations.openfga))
         env.update(
             self.generate_rabbitmq_env(relation_data=self._charm_state.integrations.rabbitmq)
         )

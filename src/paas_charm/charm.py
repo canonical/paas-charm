@@ -9,7 +9,6 @@ import pathlib
 import typing
 
 import ops
-from charmlibs.interfaces.openfga import OpenFGARequires
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequiresEvent
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from ops import RelationMeta
@@ -35,10 +34,13 @@ from paas_charm.exceptions import (
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
 from paas_charm.oauth import PaaSOAuthRequirer
 from paas_charm.observability import Observability
+from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.paas_config import (
     FRAMEWORKS_SUPPORTING_LOGGING_FORMAT,
+    PRIMARY_INGRESS_ENDPOINT,
     ConfigOptions,
+    IngressRelationConfig,
     LoggingFormat,
     OAuthRelationConfig,
     read_paas_config,
@@ -83,6 +85,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         SamlRelation,
         SmtpRelation,
         OpenSearchRelation,
+        OpenfgaRelation,
         TracingRelation,
     ]
 
@@ -139,7 +142,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._database_requirers = make_database_requirers(self, self.app.name)
 
         self._rabbitmq = self._init_rabbitmq(requires)
-        self._openfga = self._init_openfga(requires)
         self._http_proxy = self._init_http_proxy(requires)
 
         self._database_migration = DatabaseMigration(
@@ -147,11 +149,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             state_dir=self._state_dir,
         )
 
-        self._ingress = IngressPerAppRequirer(
-            self,
-            port=self._workload_config.port,
-            strip_prefix=True,
-        )
+        self._ingresses = self._init_ingresses(requires)
+        self._ingress: IngressPerAppRequirer = self._ingresses[PRIMARY_INGRESS_ENDPOINT][0]
         self._oauth = self._init_oauth(requires)
 
         if self._paas_config.framework_logging_format != LoggingFormat.NONE:
@@ -203,8 +202,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 self.on[database_requirer.relation_name].relation_broken,
                 self._reconcile_without_migrations,
             )
-        self.framework.observe(self._ingress.on.ready, self._reconcile_without_migrations)
-        self.framework.observe(self._ingress.on.revoked, self._reconcile_without_migrations)
         self.framework.observe(
             self.on[self._workload_config.container_name].pebble_ready,
             self._reconcile_without_migrations,
@@ -221,7 +218,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                     requires=requires,
                     peers=self.framework.meta.peers,
                     has_rabbitmq=self._rabbitmq is not None,
-                    has_openfga=self._openfga is not None,
                     has_http_proxy=self._http_proxy is not None,
                     has_oauth=self._oauth is not None,
                     database_endpoints=self._database_requirers,
@@ -291,22 +287,39 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
         return _rabbitmq
 
-    def _init_openfga(self, requires: dict[str, RelationMeta]) -> "OpenFGARequires | None":
-        """Initialize the OpenFGA relations if its required.
+    def _init_ingresses(
+        self, requires: dict[str, RelationMeta]
+    ) -> dict[str, tuple[IngressPerAppRequirer, int]]:
+        """Initialize all declared ingress relations.
 
         Args:
             requires: relation requires dictionary from metadata
 
         Returns:
-            Returns the OpenFGA relation or None
+            Mapping of each declared ingress endpoint name to its
+            ``(IngressPerAppRequirer, port)`` tuple.
         """
-        openfga = None
-        if "openfga" in requires and requires["openfga"].interface_name == "openfga":
-            openfga = OpenFGARequires(self, self.app.name)
-            self.framework.observe(
-                openfga.on.openfga_store_created, self._reconcile_without_migrations
+        ingresses: dict[str, tuple[IngressPerAppRequirer, int]] = {}
+        for endpoint_name, _ in get_endpoints_by_interface_name(requires, "ingress"):
+            ingress_config = (
+                self._paas_config.get_relation_config(endpoint_name, IngressRelationConfig)
+                or IngressRelationConfig()
             )
-        return openfga
+            port = (
+                ingress_config.port
+                if endpoint_name != PRIMARY_INGRESS_ENDPOINT and ingress_config.port is not None
+                else self._workload_config.port
+            )
+            requirer = IngressPerAppRequirer(
+                self,
+                relation_name=endpoint_name,
+                port=port,
+                strip_prefix=True,
+            )
+            self.framework.observe(requirer.on.ready, self._reconcile_without_migrations)
+            self.framework.observe(requirer.on.revoked, self._reconcile_without_migrations)
+            ingresses[endpoint_name] = (requirer, port)
+        return ingresses
 
     def _init_oauth(self, requires: dict[str, RelationMeta]) -> "PaaSOAuthRequirer | None":
         """Initialize the OAuth relation if its required.
@@ -584,19 +597,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             if not requires["rabbitmq"].optional:
                 yield "rabbitmq"
 
-    def _missing_required_storage_integrations(
-        self, requires: dict[str, RelationMeta], charm_state: CharmState
-    ) -> typing.Generator:
-        """Return required storage integrations.
-
-        Args:
-            requires: relation requires dictionary from metadata
-            charm_state: current charm state
-        """
-        if self._openfga and not charm_state.integrations.openfga:
-            if not requires["openfga"].optional:
-                yield "openfga"
-
     def _missing_required_other_integrations(
         self, requires: dict[str, RelationMeta], charm_state: CharmState
     ) -> typing.Generator:
@@ -644,8 +644,16 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         """
         requires = self.framework.meta.requires
         yield from self._missing_required_database_integrations(requires, charm_state)
-        yield from self._missing_required_storage_integrations(requires, charm_state)
         yield from self._missing_required_other_integrations(requires, charm_state)
+
+    def _sync_ingress_ports(self) -> None:
+        """Publish ingress requirements and open only the ports of active ingress relations."""
+        ports = {self._workload_config.port}
+        for ingress, port in self._ingresses.values():
+            ingress.provide_ingress_requirements(port=port)
+            if any(rel.active for rel in ingress.relations):
+                ports.add(port)
+        self.unit.set_ports(*(ops.Port(protocol="tcp", port=port) for port in sorted(ports)))
 
     def _reconcile(self, rerun_migrations: bool = False) -> None:
         """Restart or start the service if not started with the latest configuration.
@@ -654,6 +662,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             rerun_migrations: whether it is necessary to run the migrations again.
         """
         try:
+            self._sync_ingress_ports()
             if not self.is_ready():
                 return
 
@@ -674,8 +683,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
-        self._ingress.provide_ingress_requirements(port=self._workload_config.port)
-        self.unit.set_ports(ops.Port(protocol="tcp", port=self._workload_config.port))
 
         self.update_app_and_unit_status(ops.ActiveStatus())
 
@@ -718,7 +725,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             integration_requirers=IntegrationRequirers(
                 databases=self._database_requirers,
                 rabbitmq=self._rabbitmq,
-                openfga=self._openfga,
                 oauth=self._oauth,
                 http_proxy=self._http_proxy,
                 ingress=self._ingress,
@@ -750,7 +756,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         # relation data to become stale, resulting in ingress failures.
         # As a workaround, force refresh the ingress relation data
         # (especially the ip field) on every update status.
-        self._ingress._publish_auto_data()
+        for ingress, _port in self._ingresses.values():
+            ingress._publish_auto_data()
 
     def _reconcile_with_migrations(self, _: DatabaseRequiresEvent) -> None:
         """Handle an event that requires re-running migrations."""

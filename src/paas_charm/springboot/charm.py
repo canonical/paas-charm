@@ -16,6 +16,7 @@ from paas_charm.app import App, WorkloadConfig
 from paas_charm.app import generate_db_env as base_generate_db_env
 from paas_charm.charm import PaasCharm
 from paas_charm.framework import FrameworkConfig
+from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
 from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
@@ -152,30 +153,6 @@ def generate_db_env(
         "Unknown database relation %s, no environment variables generated", database_name
     )
     return {}
-
-
-def generate_openfga_env(relation_data: "OpenfgaProviderAppData | None" = None) -> dict[str, str]:
-    """Generate environment variable from OpenFGA relation data.
-
-    Args:
-        relation_data: The charm OpenFGA integration relation data.
-
-    Returns:
-        OpenFGA environment mappings if OpenFGA requirer is available, empty
-        dictionary otherwise.
-    """
-    if not relation_data:
-        return {}
-    return {
-        k: v
-        for k, v in (
-            ("openfga.store-id", relation_data.store_id),
-            ("openfga.credentials.method", "API_TOKEN"),
-            ("openfga.credentials.config.api-token", relation_data.token),
-            ("openfga.api-url", relation_data.http_api_url),
-        )
-        if v is not None
-    }
 
 
 def generate_rabbitmq_env(
@@ -395,6 +372,36 @@ class SpringOpenSearchRelation(OpenSearchRelation):
         }
 
 
+class SpringOpenfgaRelation(OpenfgaRelation):
+    """Modified `OpenfgaRelation` to produce environment vars for Spring framework."""
+
+    @staticmethod
+    def _generate_openfga_env(
+        relation_data: "OpenfgaProviderAppData | None" = None,
+    ) -> dict[str, str]:
+        """Generate environment variable from OpenFGA relation data.
+
+        Args:
+            relation_data: The charm OpenFGA integration relation data.
+
+        Returns:
+            OpenFGA environment mappings if OpenFGA relation data is available, empty
+            dictionary otherwise.
+        """
+        if not relation_data:
+            return {}
+        return {
+            k: v
+            for k, v in (
+                ("openfga.store-id", relation_data.store_id),
+                ("openfga.credentials.method", "API_TOKEN"),
+                ("openfga.credentials.config.api-token", relation_data.token),
+                ("openfga.api-url", relation_data.http_api_url),
+            )
+            if v is not None
+        }
+
+
 class SpringSmtpRelation(SmtpRelation):
     """Modified `SmtpRelation` to produce environment vars for Spring framework."""
 
@@ -433,14 +440,12 @@ class SpringBootApp(App):
 
     Attributes:
         generate_db_env: Maps database connection information to environment variables.
-        generate_openfga_env: Maps OpenFGA connection information to environment variables.
         generate_rabbitmq_env: Maps RabbitMQ connection information to environment variables.
         generate_prometheus_env: Maps Prometheus connection information to environment variables.
         generate_oauth_env: Maps Oauth connection information to environment variables.
     """
 
     generate_db_env = staticmethod(generate_db_env)
-    generate_openfga_env = staticmethod(generate_openfga_env)
     generate_rabbitmq_env = staticmethod(generate_rabbitmq_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
@@ -483,6 +488,7 @@ class Charm(PaasCharm):
         SpringS3Relation,
         SpringSamlRelation,
         SpringOpenSearchRelation,
+        SpringOpenfgaRelation,
         SpringSmtpRelation,
         SpringTracingRelation,
     ]

@@ -19,6 +19,7 @@ from paas_charm.charm_state import CharmState
 from paas_charm.databases import PaaSDatabaseRelationData
 from paas_charm.exceptions import CharmConfigInvalidError
 from paas_charm.oauth import PaaSOAuthRelationData
+from paas_charm.openfga import OpenfgaRelation
 from paas_charm.paas_config import OAuthRelationConfig
 from paas_charm.rabbitmq import PaaSRabbitMQRelationData, rabbitmq_fields
 from paas_charm.relation_fields import (
@@ -42,7 +43,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     requires: Mapping[str, RelationMeta],
     peers: Mapping[str, RelationMeta],
     has_rabbitmq: bool,
-    has_openfga: bool,
     has_http_proxy: bool,
     has_oauth: bool,
     database_endpoints: Collection[str],
@@ -54,7 +54,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         requires: Declared requires relations from charm metadata.
         peers: Declared peer relations from charm metadata.
         has_rabbitmq: Whether the built-in RabbitMQ requirer is bound.
-        has_openfga: Whether the built-in OpenFGA requirer is bound.
         has_http_proxy: Whether the built-in http-proxy requirer is bound.
         has_oauth: Whether the built-in OAuth requirer is bound.
         database_endpoints: Bound built-in database endpoint names.
@@ -69,8 +68,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         result["rabbitmq"] = set(PaaSRabbitMQRelationData.model_fields) | {
             f.name for f in fields(RabbitMQURLFields)
         }
-    if has_openfga:
-        result["openfga"] = set(OpenfgaProviderAppData.model_fields)
     if has_http_proxy:
         result["http-proxy"] = {f.name for f in fields(ProxyConfig)}
     if "ingress" in requires and requires["ingress"].interface_name == "ingress":
@@ -87,6 +84,7 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         S3Relation: set(PaaSS3RelationData.model_fields),
         SamlRelation: set(PaaSSAMLRelationData.model_fields),
         SmtpRelation: set(SmtpRelationData.model_fields),
+        OpenfgaRelation: set(OpenfgaProviderAppData.model_fields),
         TracingRelation: set(PaaSTracingRelationData.model_fields),
     }
     for relation in builtin_relations:
@@ -172,8 +170,6 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
             **env_templates.model_fields(integrations.rabbitmq),
             **rabbitmq_fields(integrations.rabbitmq),
         }
-    if integrations.openfga:
-        relations["openfga"] = env_templates.model_fields(integrations.openfga)
     if proxy := integrations.http_proxy:
         relations["http-proxy"] = asdict(proxy)
     for endpoint, key, value in (
@@ -190,7 +186,15 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
         }
     for relation in charm_state.template_relations:
         if isinstance(
-            relation, (S3Relation, SamlRelation, SmtpRelation, TracingRelation, ValkeyRelation)
+            relation,
+            (
+                OpenfgaRelation,
+                S3Relation,
+                SamlRelation,
+                SmtpRelation,
+                TracingRelation,
+                ValkeyRelation,
+            ),
         ):
             relations[relation.relation_name] = relation.template_fields()
     return relations
