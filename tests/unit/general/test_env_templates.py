@@ -23,7 +23,7 @@ from examples.flask.charm.src.charm import FlaskCharm
 from paas_charm import env_templates
 from paas_charm.app import App, WorkloadConfig
 from paas_charm.charm_state import CharmState, IntegrationsState
-from paas_charm.exceptions import PaasConfigError
+from paas_charm.exceptions import InvalidRelationInterfaceError, PaasConfigError
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.paas_config import (
     CONFIG_FILE_NAME,
@@ -37,7 +37,7 @@ from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.springboot.charm import SpringBootApp, SpringValkeyRelation
 from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
 from paas_charm.valkey import ValkeyRelation
-from tests.unit.flask.constants import SMTP_RELATION_DATA_EXAMPLE
+from tests.unit.flask.constants import OPENFGA_RELATION_DATA_EXAMPLE, SMTP_RELATION_DATA_EXAMPLE
 
 
 @pytest.mark.parametrize(
@@ -438,15 +438,41 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     """A built-in endpoint name alone does not bind a template schema."""
     context = context_factory(
         FlaskCharm,
-        relation_interfaces={"openfga": "another_interface"},
+        relation_interfaces={"rabbitmq": "another_interface"},
         paas_config=PaasConfig(
-            env={"FGA_STORE": "{{ relations.openfga.store_id | default('off') }}"}
+            env={"RABBIT_HOST": "{{ relations.rabbitmq.hostname | default('off') }}"}
         ),
     )
     with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
         context.run(context.on.config_changed(), testing.State(**flask_base_state))
     assert isinstance(exc_info.value.__cause__, PaasConfigError)
     assert "relation does not expose template fields" in str(exc_info.value.__cause__)
+
+
+@pytest.mark.parametrize(
+    "endpoint, interface",
+    [
+        pytest.param("openfga", "openfga", id="openfga"),
+        pytest.param("s3", "s3", id="s3"),
+        pytest.param("saml", "saml", id="saml"),
+        pytest.param("smtp", "smtp", id="smtp"),
+        pytest.param("tracing", "tracing", id="tracing"),
+        pytest.param("valkey", "valkey_client", id="valkey"),
+    ],
+)
+def test_wrapper_relation_with_wrong_interface_is_rejected(
+    context_factory, flask_base_state, endpoint, interface
+):
+    """A built-in wrapper relation declared with another interface fails at charm init."""
+    context = context_factory(
+        FlaskCharm,
+        relation_interfaces={endpoint: "another_interface"},
+        paas_config=PaasConfig(env={"A": "{{ relations['" + endpoint + "'] | default('off') }}"}),
+    )
+    with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
+        context.run(context.on.config_changed(), testing.State(**flask_base_state))
+    assert isinstance(exc_info.value.__cause__, InvalidRelationInterfaceError)
+    assert f"interface is not '{interface}'" in str(exc_info.value.__cause__)
 
 
 @pytest.mark.parametrize(
@@ -547,6 +573,36 @@ def test_custom_subclass_of_builtin_excluded_from_templates(
         out.get_container("app").plan.services["flask"].environment["BUCKET"] == "builtin-bucket"
     )
     assert not called
+
+
+def test_openfga_template_fields(context_factory, flask_base_state):
+    """Render relations.openfga fields from the built-in wrapper and fall back when absent."""
+    context = context_factory(
+        FlaskCharm,
+        paas_config=PaasConfig(
+            env={
+                "FGA_STORE": "{{ relations.openfga.store_id }}",
+                "FGA_STORE_DEFAULT": "{{ relations.openfga.store_id | default('unset') }}",
+            }
+        ),
+    )
+    out_absent = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+    env_absent = out_absent.get_container("app").plan.services["flask"].environment
+    assert "FGA_STORE" not in env_absent
+    assert env_absent["FGA_STORE_DEFAULT"] == "unset"
+
+    openfga = testing.Relation(
+        endpoint="openfga",
+        interface="openfga",
+        remote_app_data=OPENFGA_RELATION_DATA_EXAMPLE,
+    )
+    state = testing.State(
+        **{**flask_base_state, "relations": [*flask_base_state["relations"], openfga]}
+    )
+    out_related = context.run(context.on.relation_changed(openfga), state)
+    env_related = out_related.get_container("app").plan.services["flask"].environment
+    assert env_related["FGA_STORE"] == OPENFGA_RELATION_DATA_EXAMPLE["store_id"]
+    assert env_related["FGA_STORE_DEFAULT"] == OPENFGA_RELATION_DATA_EXAMPLE["store_id"]
 
 
 def test_template_namespaces(tmp_path):
