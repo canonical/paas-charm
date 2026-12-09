@@ -269,10 +269,6 @@ documentation in this repository, `canonical/rockcraft <https://github.com/canon
 and `canonical/charmcraft <https://github.com/canonical/charmcraft>`_. Before submitting your
 changes, review and follow the contributing guidelines in the specific repository.
 
-.. seealso::
-
-  :external+open-documentation-academy:doc:`Get started as a CODA contributor <docs/howto/get-started/index>`
-
 AI usage
 ~~~~~~~~
 
