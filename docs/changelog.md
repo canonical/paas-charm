@@ -19,7 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * refactor: Move the RabbitMQ relation to the custom relations framework. A built-in
   `rabbitmq` endpoint declared with an interface other than `rabbitmq` now raises
-  `InvalidRelationInterfaceError`.
+  `InvalidRelationInterfaceError`. A related `rabbitmq` relation whose provider has
+  not shared connection data now keeps the unit blocked instead of starting the
+  workload without the `RABBITMQ_*` environment variables.
 * refactor: Move the OpenFGA relation to the custom relations framework. A built-in
   `openfga` endpoint declared with an interface other than `openfga` now raises
   `InvalidRelationInterfaceError`.
