@@ -319,3 +319,9 @@ Avoid submitting contributions that you don't fully understand.
 You are responsible for the entire contribution, including the AI-assisted portions.
 You must be willing to engage in discussion and respond to any questions, comments,
 or suggestions we may have.
+
+Need help?
+----------
+
+If you're stuck or have a question about contributing, see
+:ref:`Get support <how_to_get_support>` for the best ways to reach us.
