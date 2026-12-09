@@ -222,3 +222,8 @@ storage or volumes, you will not be able to use the 12-factor support in Charmcr
 are ephemeral, meaning that the container files are not persistent in case of the unit's
 restart or deletion.
 
+Further reading
+---------------
+
+* Previous: :ref:`Why use 12-factor? <explanation_why_use_12_factor>`
+* Next: :ref:`Explanation overview <explanation>`
