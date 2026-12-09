@@ -20,8 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * fix: Order RabbitMQ units by unit number when building `RABBITMQ_CONNECT_STRINGS`, and
   take `RABBITMQ_HOSTNAME` from the lowest-numbered unit, so unchanged relation data gives
   the same environment variables on every reconciliation.
+* refactor: Move the OpenFGA relation to the custom relations framework. A built-in
+  `openfga` endpoint declared with an interface other than `openfga` now raises
+  `InvalidRelationInterfaceError`.
 
-## 2.0.0b4 - 2026-12-04
+## 2.0.0b4 - 2026-12-07
 
 * feat: Support multiple `ingress` relations in `PaasCharm` with a `port`
   setting under `relations.<endpoint>` in `paas-config.yaml` for additional ingress endpoints,

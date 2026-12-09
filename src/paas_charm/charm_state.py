@@ -24,7 +24,6 @@ from paas_charm.utils import build_validation_error_message, config_metadata
 
 # This is just for type checking, no need to cover this code.
 if typing.TYPE_CHECKING:  # pragma: nocover
-    from charmlibs.interfaces.openfga import OpenfgaProviderAppData, OpenFGARequires
     from charms.squid_forward_proxy.v0.http_proxy import ProxyConfig
     from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 
@@ -194,14 +193,6 @@ class CharmState:  # pylint: disable=too-many-instance-attributes
                     for db, db_requirer in integration_requirers.databases.items()
                     if (db_integration_data := db_requirer.to_relation_data())
                 },
-                openfga=(
-                    store_info
-                    if (
-                        integration_requirers.openfga
-                        and (store_info := integration_requirers.openfga.get_store_info())
-                    )
-                    else None
-                ),
                 rabbitmq=(
                     integration_requirers.rabbitmq.get_relation_data()
                     if integration_requirers.rabbitmq
@@ -334,14 +325,12 @@ class IntegrationRequirers:  # pylint: disable=too-many-instance-attributes
     Attrs:
         databases: PaaSDatabaseRequires collection.
         rabbitmq: RabbitMQ requirer object.
-        openfga: OpenFGA requirer object.
         oauth: PaaSOAuthRequirer object.
         http_proxy: PaaSHttpProxyRequirer object.
         ingress: IngressPerAppRequirer object.
     """
 
     databases: dict[str, "PaaSDatabaseRequires"]
-    openfga: "OpenFGARequires | None" = None
     rabbitmq: "RabbitMQRequires | None" = None
     oauth: "PaaSOAuthRequirer | None" = None
     http_proxy: "PaaSHttpProxyRequirer | None" = None
@@ -356,7 +345,6 @@ class IntegrationsState:  # pylint: disable=too-many-instance-attributes
 
     Attrs:
         databases_relation_data: Map from interface_name to the database relation data.
-        openfga: OpenFGA connection information from relation data.
         rabbitmq: RabbitMQ relation data.
         oauth: OAuth relation data.
         http_proxy: HTTP proxy relation data.
@@ -364,7 +352,6 @@ class IntegrationsState:  # pylint: disable=too-many-instance-attributes
     """
 
     databases_relation_data: dict[str, "PaaSDatabaseRelationData"] = field(default_factory=dict)
-    openfga: "OpenfgaProviderAppData | None" = None
     rabbitmq: "PaaSRabbitMQRelationData | None" = None
     oauth: "PaaSOAuthRelationData | None" = None
     http_proxy: "ProxyConfig | None" = None
