@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* docs: Move the contributing guide to a top-level "Contribute to this documentation"
+  page, move code contribution guidance into `CONTRIBUTING.md`, and document
+  Copier-managed files, the changelog, documentation checks and redirects.
 * docs: Add a "Further reading" section with previous and next links to each
   Explanation page.
 * refactor: Move the OpenFGA relation to the custom relations framework. A built-in
