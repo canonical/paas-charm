@@ -272,7 +272,20 @@ class RelationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
 
 
+PRIMARY_INGRESS_ENDPOINT = "ingress"
+
 RelationConfigT = typing.TypeVar("RelationConfigT", bound=RelationConfig)
+
+
+class IngressRelationConfig(RelationConfig):
+    """Static settings that the charm sends to an ingress provider.
+
+    Attributes:
+        port: Optional workload port that a secondary ingress endpoint routes to. Defaults to
+            the workload application port. The primary ``ingress`` endpoint does not accept it.
+    """
+
+    port: int | None = Field(default=None, gt=0, le=65535)
 
 
 class OAuthRelationConfig(RelationConfig):
@@ -281,12 +294,10 @@ class OAuthRelationConfig(RelationConfig):
     Attributes:
         redirect_path: Path component of the redirect URI, appended to the application base URL.
         scopes: Scopes requested from the provider. Must include ``openid``.
-        model_config: Pydantic model configuration.
     """
 
     redirect_path: str = Field(default="/callback", alias="redirect-path", min_length=1)
     scopes: list[str] = Field(default_factory=lambda: ["openid", "profile", "email"])
-    model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
 
     @field_validator("scopes")
     @classmethod
@@ -328,7 +339,35 @@ class OpenSearchConfig(RelationConfig):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+def _reject_primary_ingress_port(
+    endpoint: str, config_cls: type[RelationConfig], raw: object
+) -> None:
+    """Reject a port override on the primary ingress endpoint.
+
+    Args:
+        endpoint: Endpoint name of the relation entry.
+        config_cls: Relation config class resolved for the endpoint.
+        raw: Raw YAML mapping or pre-built relation config for the endpoint.
+
+    Raises:
+        PaasConfigError: If the primary ingress endpoint sets a port.
+    """
+    if endpoint != PRIMARY_INGRESS_ENDPOINT or config_cls is not IngressRelationConfig:
+        return
+    if isinstance(raw, IngressRelationConfig):
+        port_set = raw.port is not None
+    else:
+        port_set = isinstance(raw, dict) and raw.get("port") is not None
+    if port_set:
+        raise PaasConfigError(
+            f"Invalid {CONFIG_FILE_NAME}: relations.{endpoint}.port is not supported; "
+            "the primary ingress always uses the application port "
+            "(set the top-level 'port' instead)"
+        )
+
+
 RELATION_CONFIG_BY_INTERFACE: dict[str, type[RelationConfig]] = {
+    "ingress": IngressRelationConfig,
     "oauth": OAuthRelationConfig,
     "opensearch_client": OpenSearchConfig,
 }
@@ -460,6 +499,7 @@ class PaasConfig(BaseModel):
                     f"relations.{endpoint}"
                 )
             config_cls = _resolve_relation_config_cls(endpoint, interfaces)
+            _reject_primary_ingress_port(endpoint, config_cls, raw)
             if isinstance(raw, RelationConfig):
                 if not isinstance(raw, config_cls):
                     raise PaasConfigError(
