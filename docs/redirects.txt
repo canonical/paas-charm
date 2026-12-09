@@ -5,6 +5,7 @@
 # Paths must be represented as source files relative to the root of the docs directory.
 explanation/charm-architecture reference/charm-architecture
 reference/metrics-relations reference/observability-relations
-how-to/contributing how-to/contribute
+how-to/contributing contribute
+how-to/contribute contribute
 # The old path must be a file that doesn't exist in the source. The current path must be
 # a file that does exist in the source. Redirecting to a specific section is not supported.

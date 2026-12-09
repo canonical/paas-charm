@@ -1,10 +1,10 @@
 .. meta::
-   :description: Familiarize yourself with contributing to the 12-factor app support project.
+   :description: Learn how to contribute to the 12-factor app support documentation and where to find the code contribution guide.
 
 .. _how_to_contribute:
 
-How to contribute
-=================
+Contribute to this documentation
+================================
 
 We believe that everyone has something valuable to contribute,
 whether you're a coder, a writer or a tester.
@@ -23,6 +23,8 @@ Here's how and why you can get involved:
 
 
 The guidelines below will help keep your contributions effective and meaningful.
+If you're stuck or have a question about contributing, see
+:ref:`Get support <how_to_get_support>` for the best ways to reach us.
 
 
 Code of conduct
@@ -31,63 +33,11 @@ Code of conduct
 When contributing, you must abide by the
 `Ubuntu Code of Conduct <https://ubuntu.com/community/ethos/code-of-conduct>`_.
 
-.. TODO: Do we link the `IS Charms contributing guide <https://github.com/canonical/is-charms-contributing-guide>`_?
-
 Canonical contributor agreement
 -------------------------------
 
-Canonical welcomes contributions to the 12-Factor app support project. Please check out our
+Canonical welcomes contributions to the 12-factor app support project. Please check out our
 `contributor agreement <https://canonical.com/legal/contributors>`_ if you're interested in contributing to the solution.
-
-Releases and versions
----------------------
-
-The 12-factor app support project uses `semantic versioning <https://semver.org/>`_;
-major releases occur once or twice a year.
-
-Please ensure that any new feature, fix, or significant change is documented by
-adding an entry to the `CHANGELOG.md <https://github.com/canonical/paas-charm/blob/main/CHANGELOG.md>`_ file.
-
-To learn more about changelog best practices, visit `Keep a Changelog <https://keepachangelog.com/>`_.
-
-
-Environment setup
------------------
-
-To make contributions to this charm, you'll need a working
-:ref:`development setup <juju:set-things-up>`.
-
-The code for this charm can be downloaded as follows:
-
-.. code::
-
-    git clone https://github.com/canonical/paas-charm
-
-This project uses `uv <https://docs.astral.sh/uv/>`_ to manage its Python
-dependencies and `tox <https://tox.wiki/>`_ (via the ``tox-uv`` plugin) to run
-its test environments. Install ``uv`` first, then install ``tox``:
-
-.. code-block::
-
-    uv tool install tox --with tox-uv
-
-Dependencies are declared in ``pyproject.toml`` and pinned in ``uv.lock``. To
-create a development environment for a given dependency group and run commands
-inside it directly with ``uv``:
-
-.. code-block::
-
-    uvx tox -e unit
-
-Alternatively, you can use the environments created by ``tox``:
-
-.. code-block::
-
-    tox --notest -e unit
-    source .tox/unit/bin/activate
-
-Whenever you change dependencies in ``pyproject.toml``, regenerate and commit
-the lock file with ``uv lock``.
 
 Submissions
 -----------
@@ -196,43 +146,77 @@ AI usage). You don't need to go into explicit details about how and where you us
 Avoid submitting contributions that you don't fully understand.
 You are responsible for the entire contribution, including the AI-assisted portions.
 You must be willing to engage in discussion and respond to any questions, comments,
-or suggestions we may have. 
+or suggestions we may have.
 
-Documentation
--------------
+Contributing code
+-----------------
+
+Guidance for contributing code to ``paas-charm`` lives in
+`CONTRIBUTING.md <https://github.com/canonical/paas-charm/blob/main/CONTRIBUTING.md>`_
+in the repository, next to the code it describes. It covers setting up a development
+environment, formatting and linting, running unit and integration tests, and the
+changelog.
+
+Contributing to the documentation
+---------------------------------
 
 The documentation is stored in the ``docs`` directory of the repository.
-It is based on the `Canonical starter pack
+It's built with the `Canonical Sphinx stack
 <https://canonical-starter-pack.readthedocs-hosted.com/dev/>`_
 and hosted on `Read the Docs <https://about.readthedocs.com/>`_.
 
+Before you start
+~~~~~~~~~~~~~~~~
+
+Some files in this repository are generated and kept up to date from the
+`platform-engineering-documentation-files
+<https://github.com/canonical/platform-engineering-documentation-files>`_
+template with `Copier <https://copier.readthedocs.io/>`_.
+Check who owns a file before you edit it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Path
+     - Owner
+   * - ``docs/conf.py``
+     - Copier (templated). Change project values with ``copier update --data``;
+       see :ref:`contribute_copier`.
+   * - ``docs/Makefile``, ``docs/requirements.txt``, ``docs/.gitignore``
+     - Copier (static)
+   * - ``docs/_dev/``
+     - Copier (static)
+   * - ``.readthedocs.yaml``
+     - Copier (static)
+   * - ``docs/_static/js/overwrite_links.js``
+     - Copier creates it, but never overwrites it afterwards
+   * - ``.copier-answers.yml``
+     - Generated by Copier. Never edit it by hand.
+   * - ``docs/redirects.txt``
+     - You. Copier creates it, but never overwrites it afterwards.
+   * - All other files in ``docs/``, including ``*.rst`` and ``*.md`` pages
+     - You
+
+Changes that you make to Copier-owned files are overwritten or produce merge
+conflicts the next time the template is applied.
+
+Edit the documentation
+~~~~~~~~~~~~~~~~~~~~~~
+
 For syntax help and guidelines,
 refer to the `Canonical style guides
-<https://canonical-documentation-with-sphinx-and-readthedocscom.readthedocs-hosted.com/style-guide/>`_.
+<https://documentation.ubuntu.com/sphinx-stack/latest/reference/rst-syntax/>`_.
 
 In structuring,
 the documentation employs the `Diátaxis <https://diataxis.fr/>`_ approach.
+Put new pages in the section that matches their purpose: ``tutorial/``,
+``how-to/``, ``reference/`` or ``explanation/``, and add them to the
+``toctree`` of that section's ``index.rst``.
 
-To run the documentation locally before submitting your changes:
-
-.. code-block:: bash
-
-   make run
-
-
-Automatic checks
-~~~~~~~~~~~~~~~~
-
-GitHub runs automatic checks on the documentation
-to verify spelling, validate links and suggest inclusive language.
-
-You can (and should) run the same checks locally:
-
-.. code-block:: bash
-
-   make spelling
-   make linkcheck
-   make woke
+Write new pages in reStructuredText (``.rst``), like the rest of the
+documentation. The changelog is the only page written in
+`MyST Markdown <https://myst-parser.readthedocs.io/>`_.
 
 How to refer to the project
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -246,6 +230,125 @@ tooling is natively supported in Charmcraft or Rockcraft respectively.
 Optionally, if you are contributing documentation that's specific to a single
 framework (such as Flask), you can refer to the tooling as
 "Flask app support" or "Flask framework support". 
+
+The changelog
+~~~~~~~~~~~~~
+
+The changelog is published as a page of this documentation. Edit
+``docs/changelog.md``; the ``CHANGELOG.md`` file in the repository root is a
+symbolic link to it.
+
+When you edit the changelog:
+
+- Add your entry under the ``## [Unreleased]`` heading, using the same
+  ``* <type>: <description>`` style as the existing entries.
+- Write it in MyST Markdown, not reStructuredText.
+- Keep the ``myst: html_meta`` front matter, the
+  ``<!-- vale Canonical.007-Headings-sentence-case = NO -->`` comment and the
+  ``(changelog)=`` label at the top of the file.
+
+Build and check locally
+~~~~~~~~~~~~~~~~~~~~~~~
+
+From the ``docs`` directory, build the documentation and serve it with live
+reload:
+
+.. code-block:: bash
+
+   make run
+
+To build it once without serving it, run ``make html``. The build treats
+warnings as errors and writes them to ``docs/_dev/warnings.txt``.
+
+Some documentation checks run on every pull request, including pull requests
+that only change code. Run the same checks locally from the ``docs`` directory
+before you submit your changes:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 35 30
+
+   * - Check
+     - When it runs
+     - Local command
+   * - Spelling
+     - Every pull request
+     - ``make spelling``
+   * - Inclusive language
+     - Every pull request
+     - ``make woke``
+   * - Links
+     - Every pull request
+     - ``make linkcheck``
+   * - Markdown style
+     - Every pull request
+     - ``make lint-md``
+   * - Removed URLs
+     - Every pull request
+     - None (CI only); see :ref:`contribute_redirects`
+   * - Style (Vale)
+     - Weekly, not on pull requests
+     - ``make vale``
+
+Vale doesn't block your pull request, but run ``make vale`` locally anyway; to
+check a single file, pass ``CHECK_PATH``, for example
+``make vale CHECK_PATH=contribute.rst``. If the spelling check flags a
+legitimate term, add it to ``docs/.custom_wordlist.txt``. 
+
+.. _contribute_copier:
+
+Update Copier-managed files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A scheduled workflow, ``.github/workflows/sync_docs_template.yaml``, runs
+``copier update`` every Monday and opens a pull request when the template has
+changed. Most template updates arrive this way, so you rarely need to run
+Copier yourself.
+
+To change a project value that the template renders into ``docs/conf.py``,
+such as ``project`` or ``matrix``, don't edit ``conf.py`` or
+``.copier-answers.yml`` directly. Instead, run ``copier update`` with the new
+value from the repository root. For example:
+
+.. code-block:: bash
+
+   copier update --data matrix="https://matrix.to/#/#example:ubuntu.com"
+
+``copier update`` performs a three-way merge between the template and your
+files. When it can't merge a change, it writes conflict markers into the
+file. Resolve the conflict, run ``make html`` and commit the result. 
+
+For more details, see `Update a downstream repository
+<https://github.com/canonical/platform-engineering-documentation-files/blob/main/docs/how-to/update-downstream-repo.md>`_
+and `Managed files
+<https://github.com/canonical/platform-engineering-documentation-files/blob/main/docs/reference/managed-files.md>`_
+in the template repository.
+
+.. _contribute_redirects:
+
+Moves, redirects and removed URLs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When you move, rename or delete a page, add a redirect to
+``docs/redirects.txt`` in the same commit. A CI check fails pull requests that
+remove a published URL without a redirect.
+
+Each line of ``redirects.txt`` maps an old path to a new one, relative to the
+``docs`` directory and without a file extension. For example, moving
+``docs/how-to/contribute.rst`` to ``docs/contribute.rst`` corresponds to the
+following redirect:
+
+.. code-block:: text
+  :caption: docs/redirects.txt
+
+   how-to/contribute contribute
+
+Some things to keep in mind when adding a redirect:
+
+- Redirects work for whole pages only, not for sections within a page.
+- Each old path can appear only once; a duplicate breaks the build.
+  When you move a page that is already the target of a redirect, update the
+  existing line to point to the new location.
 
 Canonical Open Documentation Academy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -269,63 +372,3 @@ to the CODA repository that you can volunteer for and complete. These issues tou
 documentation in this repository, `canonical/rockcraft <https://github.com/canonical/rockcraft>`_,
 and `canonical/charmcraft <https://github.com/canonical/charmcraft>`_. Before submitting your
 changes, review and follow the contributing guidelines in the specific repository.
-
-.. seealso::
-
-  :external+open-documentation-academy:doc:`Get started as a CODA contributor <docs/howto/get-started/index>`
-
-Code
-----
-
-.. note::
-
-  See `CONTRIBUTING.md <https://github.com/canonical/paas-charm/blob/main/CONTRIBUTING.md>`_
-  for more information on contributing to the source code. 
-
-Formatting and linting
-~~~~~~~~~~~~~~~~~~~~~~
-
-This project uses ``tox`` (via the ``tox-uv`` plugin) for managing test
-environments. Each environment installs its dependencies from the matching
-group in ``pyproject.toml`` using ``uv``. There are some pre-configured
-environments that can be used for linting and formatting code when you're
-preparing contributions to the charm:
-
-* ``tox``: Executes all of the basic checks and tests (``lint``, ``unit``, ``static``, and ``coverage-report``).
-* ``tox -e fmt``: Runs formatting using ``black`` and ``isort``.
-* ``tox -e lint``: Runs a range of static code analysis to check the code.
-* ``tox -e static``: Runs other checks such as ``bandit`` for security issues.
-
-Structure
-~~~~~~~~~
-
-- **Check linked code elements**:
-  Check that coupled code elements, files and directories are adjacent.
-  For instance, store test data close to the corresponding test code.
-
-- **Group variable declaration and initialization**:
-  Declare and initialize variables together
-  to improve code organization and readability.
-
-- **Split large expressions**:
-  Break down large expressions
-  into smaller self-explanatory parts.
-  Use multiple variables where appropriate
-  to make the code more understandable
-  and choose names that reflect their purpose.
-
-- **Use blank lines for logical separation**:
-  Insert a blank line between two logically separate sections of code.
-  This improves its structure and makes it easier to understand.
-
-- **Avoid nested conditions**:
-  Avoid nesting conditions to improve readability and maintainability.
-
-- **Remove dead code and redundant comments**:
-  Drop unused or obsolete code and comments.
-  This promotes a cleaner code base and reduces confusion.
-
-- **Normalize symmetries**:
-  Treat identical operations consistently, using a uniform approach.
-  This also improves consistency and readability.
-

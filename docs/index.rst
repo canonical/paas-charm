@@ -134,4 +134,11 @@ share your use case and get started!
    How to <how-to/index>
    Reference <reference/index>
    Explanation <explanation/index>
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
    Release notes <release-notes/index>
+   Contribute to this documentation <contribute>
+
