@@ -1,10 +1,10 @@
 .. meta::
-   :description: Familiarize yourself with contributing to the 12-factor app support project.
+   :description: Learn how to contribute to the 12-factor app support documentation and where to find the code contribution guide.
 
 .. _how_to_contribute:
 
-How to contribute
-=================
+Contribute to this documentation
+================================
 
 We believe that everyone has something valuable to contribute,
 whether you're a coder, a writer or a tester.

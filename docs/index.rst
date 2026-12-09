@@ -135,3 +135,4 @@ share your use case and get started!
    Reference <reference/index>
    Explanation <explanation/index>
    Release notes <release-notes/index>
+   Contribute to this documentation <contribute>

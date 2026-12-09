@@ -9,7 +9,7 @@ How-to guides
 
 The following guides provide comprehensive, step-by-step instructions for the common
 tasks related to the 12-factor tooling, from working with the relevant products to
-contributing.
+extending the project.
 
 Manage a 12-factor app rock
 ---------------------------
@@ -63,15 +63,13 @@ The pages below describe general tasks related to managing a deployment:
 * :ref:`Get support <how_to_get_support>`: A useful guide for if you get stuck or have questions.
 
 
-Contribute to the project
--------------------------
+Extend the project
+------------------
 
-Below are step-by-step instructions for developing and contributing to the 12-factor app project.
+The following guide describes how to propose and develop support for a new framework.
 
 * :ref:`Add a new framework <how_to_add_new_framework>`: A guide that details the process for
   contributing to the 12-factor project, Rockcraft, and Charmcraft.
-* :ref:`Contribute <how_to_contribute>`: Recommended processes and practices for contributing
-  enhancements to the 12-factor project
 
 .. toctree::
    :hidden:
@@ -86,4 +84,3 @@ Below are step-by-step instructions for developing and contributing to the 12-fa
    Add a custom relation <add-custom-relation>
    Add a new framework <add-new-framework>
    Migrate to the uv plugin <uv-migration>
-   Contribute <contribute>
