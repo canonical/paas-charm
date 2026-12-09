@@ -206,7 +206,7 @@ Edit the documentation
 
 For syntax help and guidelines,
 refer to the `Canonical style guides
-<https://canonical-documentation-with-sphinx-and-readthedocscom.readthedocs-hosted.com/style-guide/>`_.
+<https://documentation.ubuntu.com/sphinx-stack/latest/reference/rst-syntax/>`_.
 
 In structuring,
 the documentation employs the `Diátaxis <https://diataxis.fr/>`_ approach.
@@ -260,10 +260,7 @@ reload:
 To build it once without serving it, run ``make html``. The build treats
 warnings as errors and writes them to ``docs/_dev/warnings.txt``.
 
-Documentation checks that run on your PR
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The documentation checks run on every pull request, including pull requests
+Some documentation checks run on every pull request, including pull requests
 that only change code. Run the same checks locally from the ``docs`` directory
 before you submit your changes:
 
@@ -292,15 +289,11 @@ before you submit your changes:
    * - Style (Vale)
      - Weekly, not on pull requests
      - ``make vale``
-   * - Accessibility (pa11y)
-     - Not in CI
-     - ``make pa11y-install``, then ``make pa11y``
 
 Vale doesn't block your pull request, but run ``make vale`` locally anyway; to
 check a single file, pass ``CHECK_PATH``, for example
 ``make vale CHECK_PATH=contribute.rst``. If the spelling check flags a
-legitimate term, add it to ``docs/.custom_wordlist.txt``. The accessibility
-check needs ``npm`` and a built site.
+legitimate term, add it to ``docs/.custom_wordlist.txt``. 
 
 .. _contribute_copier:
 
@@ -315,18 +308,15 @@ Copier yourself.
 To change a project value that the template renders into ``docs/conf.py``,
 such as ``project`` or ``matrix``, don't edit ``conf.py`` or
 ``.copier-answers.yml`` directly. Instead, run ``copier update`` with the new
-value from the repository root:
+value from the repository root. For example:
 
 .. code-block:: bash
 
    copier update --data matrix="https://matrix.to/#/#example:ubuntu.com"
 
 ``copier update`` performs a three-way merge between the template and your
-files. When it can't merge a change, it writes conflict markers
-(``<<<<<<< before updating``, ``=======``, ``>>>>>>> after updating``) into the
-file. A ``conf.py`` with conflict markers isn't valid Python, so the build fails
-until you resolve them. Resolve the markers, run ``make html`` and commit the
-result. The automated pull request leaves conflicts inline in the same way.
+files. When it can't merge a change, it writes conflict markers into the
+file. Resolve the conflict, run ``make html`` and commit the result. 
 
 For more details, see `Update a downstream repository
 <https://github.com/canonical/platform-engineering-documentation-files/blob/main/docs/how-to/update-downstream-repo.md>`_
@@ -344,16 +334,20 @@ When you move, rename or delete a page, add a redirect to
 remove a published URL without a redirect.
 
 Each line of ``redirects.txt`` maps an old path to a new one, relative to the
-``docs`` directory and without a file extension:
+``docs`` directory and without a file extension. For example, moving
+``docs/how-to/contribute.rst`` to ``docs/contribute.rst`` corresponds to the
+following redirect:
 
 .. code-block:: text
+  :caption: docs/redirects.txt
 
    how-to/contribute contribute
 
-- The old path must not exist as a page anymore, and the new path must exist.
+Some things to keep in mind when adding a redirect:
+
 - Redirects work for whole pages only, not for sections within a page.
 - Each old path can appear only once; a duplicate breaks the build.
-- When you move a page that is already the target of a redirect, update the
+  When you move a page that is already the target of a redirect, update the
   existing line to point to the new location.
 
 Canonical Open Documentation Academy
