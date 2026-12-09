@@ -15,7 +15,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 2.0.0b4 - 2026-12-04
+## [Unreleased]
+
+* docs: Add a "Further reading" section with previous and next links to each
+  Explanation page.
+* refactor: Move the OpenFGA relation to the custom relations framework. A built-in
+  `openfga` endpoint declared with an interface other than `openfga` now raises
+  `InvalidRelationInterfaceError`.
+
+## 2.0.0b4 - 2026-12-07
 
 * feat: Support multiple `ingress` relations in `PaasCharm` with a `port`
   setting under `relations.<endpoint>` in `paas-config.yaml` for additional ingress endpoints,
@@ -46,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   endpoint declared with an interface other than `tracing` now raises
   `InvalidRelationInterfaceError`.
 
-## 2.0.0b3 - 2026-11-25
+## 2.0b3 - 2026-11-25
 
 * breaking: Move the static OAuth `<endpoint>-redirect-path` and `<endpoint>-scopes` charm
   configuration options to `relations.<endpoint>.redirect-path` and
@@ -55,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The workload receives `<PREFIX>_<ENDPOINT>_REDIRECT_PATH` and `<PREFIX>_<ENDPOINT>_SCOPES`
   only once an OAuth client is available. Spring Boot uses its native OAuth properties instead.
 
-## 2.0.0b2 - 2026-11-23
+## 2.0b2 - 2026-11-23
 
 * refactor: Move the SMTP relation to the custom relations framework and use the
   `charmlibs-interfaces-smtp` PyPI package instead of the `smtp_integrator` Charmhub library.
@@ -92,7 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and clarify that the packaged `port` key replaces the Juju `app-port` option.
 * docs: Install Rockcraft from `latest/candidate` in all Ubuntu 26.04 framework tutorials.
 
-## 2.0.0b1 - 2026-10-20
+## 2.0b1 - 2026-10-20
 
 * breaking: The application port of the FastAPI, Go, ExpressJS, and Spring Boot charms is no
   longer read from the `webserver-port`, `app-port`, or `port` charm configuration options. Set

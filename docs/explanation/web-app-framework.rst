@@ -17,3 +17,9 @@ The following frameworks are supported:
 - :ref:`Go <charmcraft:go-framework-extension>`
 - :ref:`Express.js <charmcraft:expressjs-framework-extension>`
 - :ref:`Spring Boot <charmcraft:spring-boot-framework-extension>`
+
+Further reading
+---------------
+
+* Previous: :ref:`The 12-factor ecosystem <explanation_full_lifecycle>`
+* Next: :ref:`Why use 12-factor? <explanation_why_use_12_factor>`
