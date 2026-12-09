@@ -30,7 +30,7 @@ See https://github.com/openstack-charmers/charm-rabbitmq-k8s/blob/main/lib/charm
 
 import logging
 import urllib.parse
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, fields
 from typing import NamedTuple
 
 from ops import CharmBase, HookEvent
@@ -44,7 +44,7 @@ from paas_charm.exceptions import (
     InvalidRelationInterfaceError,
     RelationDataError,
 )
-from paas_charm.relation_fields import RabbitMQURLFields, url_fields, url_userinfo
+from paas_charm.relation_fields import URLFields, url_fields, url_userinfo
 from paas_charm.relations import CustomRelation, OnChange
 from paas_charm.utils import build_validation_error_message
 
@@ -87,6 +87,17 @@ class InvalidRabbitMQRelationDataError(InvalidRelationDataError):
     """
 
     relation = RABBITMQ_RELATION_NAME
+
+
+@dataclass(kw_only=True)
+class RabbitMQURLFields(URLFields):
+    """URL components for a RabbitMQ connection.
+
+    Attrs:
+        connect_strings: Comma-separated broker URLs, if supplied.
+    """
+
+    connect_strings: str | None
 
 
 class PaaSRabbitMQRelationData(BaseModel):
@@ -142,13 +153,24 @@ def rabbitmq_fields(data: PaaSRabbitMQRelationData) -> dict[str, str]:
     Returns:
         Populated URL components and virtual host.
     """
-    fields = RabbitMQURLFields(
+    connection_fields = RabbitMQURLFields(
         **asdict(url_fields(data.amqp_uri)), connect_strings=",".join(data.amqp_uris) or None
     ).available()
-    fields.update(username=data.username, password=data.password)
+    connection_fields.update(username=data.username, password=data.password)
     if data.vhost:
-        fields["vhost"] = data.vhost
-    return fields
+        connection_fields["vhost"] = data.vhost
+    return connection_fields
+
+
+def rabbitmq_template_fields() -> set[str]:
+    """Get the RabbitMQ field names exposed to ``env`` templates.
+
+    Returns:
+        The relation data fields together with the parsed connection URL parts.
+    """
+    return set(PaaSRabbitMQRelationData.model_fields) | {
+        field.name for field in fields(RabbitMQURLFields)
+    }
 
 
 class Credentials(NamedTuple):

@@ -21,12 +21,8 @@ from paas_charm.exceptions import CharmConfigInvalidError
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.paas_config import OAuthRelationConfig
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData, RabbitMQRelation
-from paas_charm.relation_fields import (
-    DatabaseURLFields,
-    RabbitMQURLFields,
-    database_fields,
-)
+from paas_charm.rabbitmq import RabbitMQRelation, rabbitmq_template_fields
+from paas_charm.relation_fields import DatabaseURLFields, database_fields
 from paas_charm.relations import CustomRelation
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
@@ -80,8 +76,7 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         SmtpRelation: set(SmtpRelationData.model_fields),
         OpenfgaRelation: set(OpenfgaProviderAppData.model_fields),
         TracingRelation: set(PaaSTracingRelationData.model_fields),
-        RabbitMQRelation: set(PaaSRabbitMQRelationData.model_fields)
-        | {f.name for f in fields(RabbitMQURLFields)},
+        RabbitMQRelation: rabbitmq_template_fields(),
     }
     for relation in builtin_relations:
         result[relation.relation_name] = next(
