@@ -14,6 +14,7 @@ from ops import testing
 from paas_charm.charm import PaasCharm
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation
+from paas_charm.rabbitmq import RabbitMQRelation
 from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
 from paas_charm.smtp import SmtpRelation
@@ -21,6 +22,7 @@ from paas_charm.springboot.charm import Charm as SpringBootCharm
 from paas_charm.springboot.charm import (
     SpringOpenfgaRelation,
     SpringOpenSearchRelation,
+    SpringRabbitMQRelation,
     SpringS3Relation,
     SpringSamlRelation,
     SpringSmtpRelation,
@@ -176,6 +178,7 @@ def test_builtin_relations():
         SpringSamlRelation,
         SpringOpenSearchRelation,
         SpringOpenfgaRelation,
+        SpringRabbitMQRelation,
         SpringSmtpRelation,
         SpringTracingRelation,
     ]
@@ -187,6 +190,7 @@ def test_builtin_relations():
         OpenSearchRelation,
         OpenfgaRelation,
         TracingRelation,
+        RabbitMQRelation,
     ]
 
 

@@ -46,7 +46,7 @@ from paas_charm.paas_config import (
     read_paas_config,
 )
 from paas_charm.peers import Peers
-from paas_charm.rabbitmq import RabbitMQRequires
+from paas_charm.rabbitmq import RabbitMQRelation
 from paas_charm.relations import Context, CustomRelation
 from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
@@ -87,6 +87,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         OpenSearchRelation,
         OpenfgaRelation,
         TracingRelation,
+        RabbitMQRelation,
     ]
 
     @property
@@ -141,7 +142,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._peers = Peers(charm=self)
         self._database_requirers = make_database_requirers(self, self.app.name)
 
-        self._rabbitmq = self._init_rabbitmq(requires)
         self._http_proxy = self._init_http_proxy(requires)
 
         self._database_migration = DatabaseMigration(
@@ -217,7 +217,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 endpoints=template_endpoints(
                     requires=requires,
                     peers=self.framework.meta.peers,
-                    has_rabbitmq=self._rabbitmq is not None,
                     has_http_proxy=self._http_proxy is not None,
                     has_oauth=self._oauth is not None,
                     database_endpoints=self._database_requirers,
@@ -263,29 +262,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 )
 
         return _http_proxy
-
-    def _init_rabbitmq(self, requires: dict[str, RelationMeta]) -> "RabbitMQRequires | None":
-        """Initialize the RabbitMQ relation if its required.
-
-        Args:
-            requires: relation requires dictionary from metadata
-
-        Returns:
-            Returns the RabbitMQ relation or None
-        """
-        _rabbitmq = None
-        if "rabbitmq" in requires and requires["rabbitmq"].interface_name == "rabbitmq":
-            _rabbitmq = RabbitMQRequires(
-                self,
-                "rabbitmq",
-                username=self.app.name,
-                vhost="/",
-            )
-            self.framework.observe(_rabbitmq.on.connected, self._reconcile_with_migrations)
-            self.framework.observe(_rabbitmq.on.ready, self._reconcile_with_migrations)
-            self.framework.observe(_rabbitmq.on.departed, self._reconcile_without_migrations)
-
-        return _rabbitmq
 
     def _init_ingresses(
         self, requires: dict[str, RelationMeta]
@@ -593,10 +569,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 if not requires[name].optional:
                     yield name
 
-        if self._rabbitmq and not charm_state.integrations.rabbitmq:
-            if not requires["rabbitmq"].optional:
-                yield "rabbitmq"
-
     def _missing_required_other_integrations(
         self, requires: dict[str, RelationMeta], charm_state: CharmState
     ) -> typing.Generator:
@@ -724,7 +696,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             peers=self._peers,
             integration_requirers=IntegrationRequirers(
                 databases=self._database_requirers,
-                rabbitmq=self._rabbitmq,
                 oauth=self._oauth,
                 http_proxy=self._http_proxy,
                 ingress=self._ingress,

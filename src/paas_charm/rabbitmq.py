@@ -38,11 +38,19 @@ from ops.framework import EventBase, EventSource, Object, ObjectEvents
 from ops.model import Relation
 from pydantic import BaseModel, Field, ValidationError
 
-from paas_charm.exceptions import InvalidRelationDataError
+from paas_charm import env_templates
+from paas_charm.exceptions import (
+    InvalidRelationDataError,
+    InvalidRelationInterfaceError,
+    RelationDataError,
+)
 from paas_charm.relation_fields import RabbitMQURLFields, url_fields, url_userinfo
+from paas_charm.relations import CustomRelation, OnChange
 from paas_charm.utils import build_validation_error_message
 
 logger = logging.getLogger(__name__)
+
+RABBITMQ_RELATION_NAME = "rabbitmq"
 
 
 class RabbitMQConnectedEvent(EventBase):
@@ -78,7 +86,7 @@ class InvalidRabbitMQRelationDataError(InvalidRelationDataError):
         relation: The RabbitMQ relation name.
     """
 
-    relation = "rabbitmq"
+    relation = RABBITMQ_RELATION_NAME
 
 
 class PaaSRabbitMQRelationData(BaseModel):
@@ -314,3 +322,103 @@ class RabbitMQRequires(Object):
             raise InvalidRabbitMQRelationDataError(
                 f"Invalid {PaaSRabbitMQRelationData.__name__}: {error_messages.short}"
             ) from exc
+
+
+class RabbitMQRelation(CustomRelation):
+    """RabbitMQ broker relation.
+
+    Attrs:
+        relation_name: Name of the relation.
+    """
+
+    relation_name = RABBITMQ_RELATION_NAME
+
+    def setup(self, on_change: OnChange) -> None:
+        """Wire RabbitMQ relation events.
+
+        Args:
+            on_change: callback requesting a reconcile/``restart``.
+
+        Raises:
+            InvalidRelationInterfaceError: If the built-in RabbitMQ relation uses an invalid
+                interface.
+        """
+        requires = self.charm.framework.meta.requires
+        if requires[RABBITMQ_RELATION_NAME].interface_name != RABBITMQ_RELATION_NAME:
+            raise InvalidRelationInterfaceError(
+                "Built-in RabbitMQ relation interface is not 'rabbitmq'"
+            )
+
+        self._requirer = RabbitMQRequires(
+            self.charm,
+            self.relation_name,
+            username=self.context.app_name,
+            vhost="/",
+        )
+        self._framework_observe(self._requirer.on.connected, on_change, True)
+        self._framework_observe(self._requirer.on.ready, on_change, True)
+        self._framework_observe(self._requirer.on.departed, on_change, False)
+
+    def ensure_ready(self) -> None:
+        """Check that configured RabbitMQ relation data is ready.
+
+        Raises:
+            RelationDataError: If configured RabbitMQ relation data is absent or invalid.
+        """
+        if not self._requirer:  # not configured
+            return
+        try:
+            relation_data = self._requirer.get_relation_data()
+        except InvalidRelationDataError as exc:
+            raise RelationDataError(str(exc), self.relation_name) from exc
+        if relation_data is None:
+            raise RelationDataError("RabbitMQ relation data is not ready", self.relation_name)
+
+    def get_relation_data(self) -> PaaSRabbitMQRelationData | None:
+        """Get the RabbitMQ relation data.
+
+        Returns:
+            The RabbitMQ relation data, or None if not configured or not available.
+        """
+        if not self._requirer:
+            return None
+        return self._requirer.get_relation_data()
+
+    def gen_environment(self) -> dict[str, str]:
+        """Return workload environment variables for this relation.
+
+        Returns:
+            A mapping of environment variable names to values (default ``{}``).
+        """
+        return self._generate_rabbitmq_env(self.get_relation_data())
+
+    def template_fields(self) -> dict[str, str]:
+        """Return the values exposed to ``env`` templates in ``paas-config.yaml``.
+
+        Returns:
+            The RabbitMQ relation data fields.
+        """
+        relation_data = self.get_relation_data()
+        if not relation_data:
+            return {}
+        return {
+            **env_templates.model_fields(relation_data),
+            **rabbitmq_fields(relation_data),
+        }
+
+    @staticmethod
+    def _generate_rabbitmq_env(
+        relation_data: PaaSRabbitMQRelationData | None = None,
+    ) -> dict[str, str]:
+        """Generate environment variables from RabbitMQ relation data.
+
+        Args:
+            relation_data: The charm RabbitMQ integration relation data.
+
+        Returns:
+            RabbitMQ environment mappings if RabbitMQ relation data is available, empty
+            dictionary otherwise.
+        """
+        if not relation_data:
+            return {}
+        return {f"RABBITMQ_{k.upper()}": v for k, v in rabbitmq_fields(relation_data).items()}

@@ -7,7 +7,15 @@ import pytest
 from ops import testing
 
 from examples.flask.charm.src.charm import FlaskCharm
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData
+from paas_charm.charm import PaasCharm
+from paas_charm.rabbitmq import PaaSRabbitMQRelationData, RabbitMQRelation
+
+
+def _get_rabbitmq_relation(charm: PaasCharm) -> RabbitMQRelation:
+    """Return the built-in RabbitMQRelation instance from a charm."""
+    return next(
+        relation for relation in charm._custom_relations if isinstance(relation, RabbitMQRelation)
+    )
 
 
 @pytest.mark.parametrize(
@@ -93,4 +101,4 @@ def test_rabbitmq_get_relation_data(
     with context(
         context.on.relation_changed(relation), testing.State(**flask_base_state)
     ) as manager:
-        assert manager.charm._rabbitmq.get_relation_data() == expected_relation_data
+        assert _get_rabbitmq_relation(manager.charm).get_relation_data() == expected_relation_data
