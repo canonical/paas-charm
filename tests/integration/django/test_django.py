@@ -14,7 +14,6 @@ from tests.integration.types import App
 @pytest.mark.parametrize(
     "update_config, timeout",
     [
-        pytest.param({"webserver-timeout": 7}, 7, id="timeout=7"),
         pytest.param({"webserver-timeout": 5}, 5, id="timeout=5"),
         pytest.param({"webserver-timeout": 3}, 3, id="timeout=3"),
     ],

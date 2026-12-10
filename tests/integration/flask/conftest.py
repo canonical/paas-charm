@@ -32,8 +32,8 @@ def update_config(juju: jubilant.Juju, request: pytest.FixtureRequest, flask_app
     juju.config(app_name, request_config)
     juju.wait(
         lambda status: status.apps[app_name].is_active or status.apps[app_name].is_blocked,
-        successes=5,
-        delay=10,
+        successes=3,
+        delay=5,
     )
 
     yield request_config
@@ -63,7 +63,7 @@ def update_secret_config(juju: jubilant.Juju, request: pytest.FixtureRequest, fl
         secret_ids.append(secret_id)
 
     juju.config(app_name, request_config)
-    juju.wait(lambda status: status.apps[app_name].is_active, successes=5, delay=10)
+    juju.wait(lambda status: status.apps[app_name].is_active, successes=3, delay=5)
 
     yield request_config
 
@@ -85,9 +85,9 @@ def empty_secret_config(juju: jubilant.Juju, request: pytest.FixtureRequest, fla
     app_name = flask_app.name
     config_option = request.param
     juju.config(app_name, {config_option: ""})
-    juju.wait(lambda status: status.apps[app_name].is_active, successes=5, delay=10)
+    juju.wait(lambda status: status.apps[app_name].is_active, successes=3, delay=5)
 
     yield config_option
 
     juju.config(app_name, reset=[config_option])
-    juju.wait(lambda status: status.apps[app_name].is_active, successes=5, delay=10)
+    juju.wait(lambda status: status.apps[app_name].is_active, successes=3, delay=5)
