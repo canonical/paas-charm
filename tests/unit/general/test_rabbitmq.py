@@ -3,6 +3,7 @@
 
 """RabbitMQ lib wrapper unit tests."""
 
+import dataclasses
 from types import SimpleNamespace
 
 import pytest
@@ -157,3 +158,77 @@ def test_rabbitmq_relation_data_ignores_unit_order(
         "amqp://flask-k8s:testingvalue@mq-2:5672/%2F",
         "amqp://flask-k8s:testingvalue@mq-10:5672/%2F",
     ]
+
+
+def _replace_rabbitmq_data(
+    state: testing.State, relation: testing.Relation, remote_app_data: dict[str, str]
+) -> tuple[testing.State, testing.Relation]:
+    """Return the state and relation with updated RabbitMQ provider data."""
+    updated = dataclasses.replace(state.get_relation(relation.id), remote_app_data=remote_app_data)
+    relations = [updated if r.id == relation.id else r for r in state.relations]
+    return dataclasses.replace(state, relations=relations), updated
+
+
+def test_rabbitmq_relation_data_withdrawn_blocks(
+    flask_context, flask_base_state: dict, container_name: str
+) -> None:
+    """
+    arrange: A RabbitMQ relation with complete provider data reconciled to ActiveStatus.
+    act: Emit relation-changed after the provider withdraws its hostname and password.
+    assert: The charm reconciles to BlockedStatus instead of keeping the stale environment.
+    """
+    relation = testing.Relation(
+        endpoint="rabbitmq",
+        interface="rabbitmq",
+        remote_app_data={"hostname": "rabbitmq.example.com", "password": "test-password"},
+    )
+    flask_base_state["relations"].append(relation)
+
+    out = flask_context.run(
+        flask_context.on.config_changed(),
+        testing.State(**flask_base_state),
+    )
+    assert out.unit_status == testing.ActiveStatus()
+    assert "RABBITMQ_PASSWORD" in (
+        out.get_container(container_name).plan.services["flask"].environment
+    )
+
+    state, withdrawn = _replace_rabbitmq_data(out, relation, {})
+    out = flask_context.run(flask_context.on.relation_changed(withdrawn), state)
+
+    assert out.unit_status == testing.BlockedStatus(
+        "RelationDataError: RabbitMQ relation data is not ready"
+    )
+
+
+def test_rabbitmq_relation_credentials_change_updates_environment(
+    flask_context, flask_base_state: dict, container_name: str
+) -> None:
+    """
+    arrange: A RabbitMQ relation with complete provider data reconciled to ActiveStatus.
+    act: Emit relation-changed after the provider rotates the password.
+    assert: The charm reconciles the new credentials into the workload environment.
+    """
+    relation = testing.Relation(
+        endpoint="rabbitmq",
+        interface="rabbitmq",
+        remote_app_data={"hostname": "rabbitmq.example.com", "password": "test-password"},
+    )
+    flask_base_state["relations"].append(relation)
+
+    out = flask_context.run(
+        flask_context.on.config_changed(),
+        testing.State(**flask_base_state),
+    )
+    assert out.unit_status == testing.ActiveStatus()
+
+    state, rotated = _replace_rabbitmq_data(
+        out,
+        relation,
+        {"hostname": "rabbitmq.example.com", "password": "rotated-password"},
+    )
+    out = flask_context.run(flask_context.on.relation_changed(rotated), state)
+
+    assert out.unit_status == testing.ActiveStatus()
+    environment = out.get_container(container_name).plan.services["flask"].environment
+    assert environment["RABBITMQ_PASSWORD"] == "rotated-password"

@@ -30,8 +30,8 @@ See https://github.com/openstack-charmers/charm-rabbitmq-k8s/blob/main/lib/charm
 
 import logging
 import urllib.parse
-from dataclasses import asdict, dataclass, fields
 from collections.abc import Iterable
+from dataclasses import asdict, dataclass, fields
 from typing import NamedTuple
 
 from ops import CharmBase, HookEvent
@@ -384,7 +384,15 @@ class RabbitMQRelation(CustomRelation):
             vhost="/",
         )
         self._framework_observe(self._requirer.on.connected, on_change, True)
-        self._framework_observe(self._requirer.on.ready, on_change, True)
+        # RabbitMQRequires only emits `ready` while the provider data is complete, so a
+        # relation change that withdraws the hostname or password would never be reconciled.
+        # Observe the raw events instead: while the data is missing, `on_change` blocks the
+        # unit before it restarts the workload or re-runs migrations.
+        for event in (
+            self.charm.on[RABBITMQ_RELATION_NAME].relation_changed,
+            self.charm.on[RABBITMQ_RELATION_NAME].relation_departed,
+        ):
+            self._framework_observe(event, on_change, True)
         self._framework_observe(self._requirer.on.departed, on_change, False)
 
     def ensure_ready(self) -> None:
