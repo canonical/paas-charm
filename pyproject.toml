@@ -186,3 +186,6 @@ integration-tests = [
     "pytest-jubilant>=2,<3",
     "opcli",
 ]
+profiling = [
+    "py-spy==0.4.4",
+]
