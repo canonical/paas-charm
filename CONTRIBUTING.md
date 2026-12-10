@@ -172,6 +172,17 @@ For faster iteration you can run pytest directly against the current host:
 
 To run the test with Juju 4 instead, use `--suite tests/integration-juju4/`.
 
+#### Profile a slow test
+
+To see where the time of a test goes, run it under [py-spy](https://github.com/benfred/py-spy)
+with the `integration-profile` tox environment instead of `integration`:
+
+- `opcli pytest run -e integration-profile -- -k "test_name"`: Runs a single test, then prints
+  its time by Juju call, by test function or fixture, and by what the test waited for.
+
+The run also writes `.tox/integration-profile.speedscope.json`. Open it in
+[Speedscope](https://www.speedscope.app) to browse the recorded call stacks as a flame graph.
+
 See the [charm-ci README](https://github.com/canonical/charm-ci) for the full reference.
 
 ## Add an integration
