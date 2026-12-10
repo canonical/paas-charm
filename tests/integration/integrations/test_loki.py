@@ -32,6 +32,7 @@ def test_loki_integration(
     app_fixture: str,
     port: int,
     loki_app: App,
+    session_with_retry: requests.Session,
     request: pytest.FixtureRequest,
 ):
     """
@@ -46,13 +47,13 @@ def test_loki_integration(
         juju.wait(lambda status: jubilant.all_active(status, app.name, loki_app.name), delay=10)
         status = juju.status()
         unit_ip = status.apps[app.name].units[app.name + "/0"].address
-        # populate the access log
+        # populate the access log; the session retries while the workload restarts
         for _ in range(10):
-            requests.get(f"http://{unit_ip}:{port}", timeout=10)
+            session_with_retry.get(f"http://{unit_ip}:{port}", timeout=10)
         # Give some time for the logs to be pushed to loki.
         time.sleep(10)
         loki_ip = status.apps[loki_app.name].units[loki_app.name + "/0"].address
-        log_query = requests.get(
+        log_query = session_with_retry.get(
             f"http://{loki_ip}:3100/loki/api/v1/query_range",
             timeout=10,
             params={"query": f'{{juju_application="{app.name}"}}'},
