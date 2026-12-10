@@ -16,8 +16,10 @@ written next to them can be opened in a flame graph viewer such as https://www.s
 
 import argparse
 import json
+import linecache
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -26,7 +28,7 @@ from typing import Any, Callable
 
 import pytest
 
-# What the innermost Python frame of a stack is waiting for, in the order the columns are shown.
+# What a sampled stack is waiting for, in the order the columns are shown.
 _COLUMNS = ("sleep", "subprocess", "retry", "HTTP", "other")
 _NO_JUJU_CALL = "not in a Juju call"
 _NO_TEST_CODE = "outside tests and fixtures"
@@ -38,31 +40,40 @@ _Frame = dict[str, Any]
 _Stack = list[_Frame]
 _Stacks = list[tuple[_Stack, float]]
 _Table = dict[str, dict[str, float]]
+_SLEEP_CALL = re.compile(r"\btime\.sleep\(")
 
 
-def _waited_for(frame: _Frame) -> str:
-    """Return what a stack that ends in ``frame`` is waiting for.
+def _waited_for(stack: _Stack) -> str:
+    """Return what a sampled stack is waiting for.
 
-    Code that blocks in a builtin call such as ``time.sleep`` has no Python frame of its own, so
-    the last Python frame on the stack stands in for it.
+    Code that blocks in a builtin call such as ``time.sleep``, or in a read from a pipe, has no
+    Python frame of its own, so the last frames on the stack stand in for it:
+
+    * a frame of ``subprocess`` means that the thread waits for a command to finish,
+    * a frame of tenacity or of the retry code of urllib3 means that the thread waits between
+      two attempts of a request,
+    * another frame of ``urllib3`` or ``requests`` means that the thread waits for an HTTP
+      response,
+    * a frame whose current line calls ``time.sleep`` means that the thread sleeps, which covers
+      the pause between the status polls of ``Juju.wait`` as well as a sleep in a test.
 
     Args:
-        frame: The innermost frame of a sampled stack.
+        stack: A sampled stack, ordered from the outermost to the innermost frame.
 
     Returns:
         The name of the column that the stack counts under.
     """
-    file = frame["file"]
-    if frame["name"] == "Juju.wait" and file.endswith("jubilant/_juju.py"):
-        # Between its status calls, Juju.wait only blocks in time.sleep.
-        return "sleep"
-    if file.endswith("/subprocess.py"):
-        return "subprocess"
-    if "/tenacity/" in file:
-        return "retry"
-    if "/urllib3/" in file or "/requests/" in file:
-        return "HTTP"
-    return "other"
+    for frame in reversed(stack):
+        file = frame["file"]
+        if file.endswith("/subprocess.py"):
+            return "subprocess"
+        if "/tenacity/" in file or file.endswith("/urllib3/util/retry.py"):
+            return "retry"
+        if "/urllib3/" in file or "/requests/" in file:
+            return "HTTP"
+    innermost = stack[-1]
+    line = linecache.getline(innermost["file"], innermost["line"] or 0)
+    return "sleep" if _SLEEP_CALL.search(line) else "other"
 
 
 def _juju_call(stack: _Stack) -> str:
@@ -166,7 +177,7 @@ def _time_by(stacks: _Stacks, row_of: Callable[[_Stack], str]) -> _Table:
     table: _Table = {}
     for stack, weight in stacks:
         row = table.setdefault(row_of(stack), {})
-        column = _waited_for(stack[-1])
+        column = _waited_for(stack)
         row[column] = row.get(column, 0.0) + weight
     return table
 
@@ -210,8 +221,9 @@ def report(document: dict[str, Any]) -> str:
     test_code = _time_by(stacks, _test_code)
     lines = [
         f"py-spy: {total:.1f} s sampled on the pytest thread, waiting time included",
-        "Columns show what the thread was waiting for. sleep is the pause between status "
-        "polls in Juju.wait; other is time spent in running code and in anything else.",
+        "Columns show what the thread was waiting for. sleep is time in time.sleep, for example "
+        "between the status polls of Juju.wait; retry is the time between two attempts of a "
+        "request; other is time spent in running code and in any other wait.",
     ]
     tables = (
         ("Time by Juju call, in seconds:", juju_calls, _JUJU_CALL_ROWS),
