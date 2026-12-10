@@ -65,6 +65,8 @@ integration-suites:
       - integration-test
     environment:
       CONCIERGE: concierge-juju3.yaml
+      # Run the tests under py-spy; each job log ends with a report of where its time went.
+      TOX_ENV: integration-profile
       PRE_SCRIPT/integrations_test_s3: s3-installation.sh
       PRE_SCRIPT/integrations_test_tracing: s3-installation.sh
       PRE_SCRIPT/integrations_test_opensearch: opensearch-host-setup.sh
@@ -77,6 +79,7 @@ integration-suites:
       - integration-test
     environment:
       CONCIERGE: concierge-juju4.yaml
+      TOX_ENV: integration-profile
       MODULE/general_test_config: tests/integration/general/test_config.py
       MODULE/integrations_test_grafana: tests/integration/integrations/test_grafana.py
       MODULE/integrations_test_ingress: tests/integration/integrations/test_ingress.py
