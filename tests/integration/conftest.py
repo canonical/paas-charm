@@ -6,7 +6,7 @@ import logging
 import pathlib
 import shutil
 import subprocess
-from typing import cast
+from typing import Iterator
 
 import jubilant
 import pytest
@@ -547,28 +547,23 @@ def integrate_valkey_flask_fixture(
 
 
 @pytest.fixture(scope="session")
-def juju(request: pytest.FixtureRequest) -> jubilant.Juju:
-    """Pytest fixture that wraps :meth:`jubilant.with_model`."""
+def juju(request: pytest.FixtureRequest) -> Iterator[jubilant.Juju]:
+    """Return a Juju client for the model that the tests run in.
 
+    The tests run in the model the environment provides, which a CI job prepares from scratch:
+    ``--model`` selects another one. Many tests run ``juju trust``, ``juju offer`` and
+    ``juju consume`` against the current model, so this fixture does not create a model of its
+    own.
+    """
     # Ensure the active/default Juju controller is the Kubernetes one (CI: concierge-k8s)
-    # so temporary models and k8s charm deploys land on a Kubernetes cloud.
+    # so k8s charm deploys land on a Kubernetes cloud.
     controller = request.config.getoption("--controller")
     jubilant.Juju().cli("switch", controller, include_model=False)
 
-    use_existing = request.config.getoption("--use-existing", default=False)
-    if use_existing:
-        juju = jubilant.Juju()
-        return juju
-
     model = request.config.getoption("--model")
-    if model:
-        juju = jubilant.Juju(model=model)
-        return juju
-
-    keep_models = cast(bool, request.config.getoption("--keep-models"))
-    with jubilant.temp_model(keep=keep_models, controller=controller) as juju:
-        juju.wait_timeout = 10 * 60
-        return juju
+    juju = jubilant.Juju(model=model) if model else jubilant.Juju()
+    juju.wait_timeout = 10 * 60
+    yield juju
 
 
 @pytest.fixture(scope="module", name="django_app")

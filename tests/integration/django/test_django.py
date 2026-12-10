@@ -53,7 +53,7 @@ def test_django_database_migration(django_app: App, juju: jubilant.Juju):
     [
         pytest.param(
             {"django-allowed-hosts": "test"},
-            {"ALLOWED_HOSTS": ["test", "django-k8s.testing"]},
+            {"ALLOWED_HOSTS": ["test"]},
             id="allowed-host",
         ),
     ],
@@ -67,14 +67,15 @@ def test_django_charm_config(django_app: App, juju: jubilant.Juju, expected_sett
     assert: settings in django application correctly updated according to the charm configuration.
     """
     status = juju.status()
+    # The charm adds the application hostname, which is made of the model name, to the
+    # configured allowed hosts.
+    app_host = f"{django_app.name}.{status.model.name}"
     for unit in status.apps[django_app.name].units.values():
         for setting, value in expected_settings.items():
             url = f"http://{unit.address}:8000/settings/{setting}"
+            expected = [*value, app_host] if setting == "ALLOWED_HOSTS" else value
             # it is necessary to specify a host header if the IP or '*' is not in ALLOWED_HOSTS
-            assert (
-                value
-                == requests.get(url, headers={"Host": "django-k8s.testing"}, timeout=5).json()
-            )
+            assert expected == requests.get(url, headers={"Host": app_host}, timeout=5).json()
 
 
 @pytest.mark.parametrize(
@@ -96,14 +97,12 @@ def test_django_secret_config(django_app: App, juju: jubilant.Juju, expected_set
     assert: settings in django application correctly updated according to the secret configuration.
     """
     status = juju.status()
+    app_host = f"{django_app.name}.{status.model.name}"
     for unit in status.apps[django_app.name].units.values():
         for setting, value in expected_settings.items():
             url = f"http://{unit.address}:8000/settings/{setting}"
             # it is necessary to specify a host header if the IP or '*' is not in ALLOWED_HOSTS
-            assert (
-                value
-                == requests.get(url, headers={"Host": "django-k8s.testing"}, timeout=5).json()
-            )
+            assert value == requests.get(url, headers={"Host": app_host}, timeout=5).json()
 
 
 def test_django_create_superuser(django_app: App, juju: jubilant.Juju):
