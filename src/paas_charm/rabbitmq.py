@@ -31,11 +31,12 @@ See https://github.com/openstack-charmers/charm-rabbitmq-k8s/blob/main/lib/charm
 import logging
 import urllib.parse
 from dataclasses import asdict, dataclass, fields
+from collections.abc import Iterable
 from typing import NamedTuple
 
 from ops import CharmBase, HookEvent
 from ops.framework import EventBase, EventSource, Object, ObjectEvents
-from ops.model import Relation
+from ops.model import Relation, Unit
 from pydantic import BaseModel, Field, ValidationError
 
 from paas_charm import env_templates
@@ -252,6 +253,11 @@ class RabbitMQRequires(Object):
         """The RabbitMQ relation."""
         return self.framework.model.get_relation(self.relation_name)
 
+    @staticmethod
+    def _sorted_units(units: Iterable[Unit]) -> list[Unit]:
+        """Sort units by unit number, so the result doesn't depend on set order."""
+        return sorted(units, key=lambda unit: int(unit.name.rsplit("/", 1)[1]))
+
     @property
     def hostnames(self) -> list[str]:
         """Return a list of remote RMQ hosts from the RabbitMQ relation."""
@@ -259,7 +265,7 @@ class RabbitMQRequires(Object):
         rel = self._rabbitmq_rel
         if not rel:
             return _hosts
-        for unit in rel.units:
+        for unit in self._sorted_units(rel.units):
             if hostname := rel.data[unit].get("hostname"):
                 _hosts.append(hostname)
         if not _hosts:
@@ -272,7 +278,7 @@ class RabbitMQRequires(Object):
         """The RabbitMQ hostname, password."""
         if not self._rabbitmq_rel:
             return None
-        for unit in self._rabbitmq_rel.units:
+        for unit in self._sorted_units(self._rabbitmq_rel.units):
             unit_data = self._rabbitmq_rel.data[unit]
             # All of the passwords should be equal. If it is
             # in the unit data, get it and override the password
