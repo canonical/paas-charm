@@ -124,3 +124,9 @@ Kubernetes or in Machines, and on-premises or in the cloud.
 For the operation of your applications, it is strongly recommended to use the 
 `Canonical Observability Stack <https://charmhub.io/cos-lite>`_, an
 out-of-the-box solution for improved day-2 operational insight.
+
+Further reading
+---------------
+
+* Previous: :ref:`How the 12-factor principles are applied in rocks and charms <explanation_12_factor_principles_applied>`
+* Next: :ref:`Web app framework <explanation_web_app_frameworks>`
