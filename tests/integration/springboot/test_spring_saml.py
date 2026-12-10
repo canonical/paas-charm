@@ -9,6 +9,7 @@ import logging
 import jubilant
 import requests
 
+from tests.integration.helpers import wait_for_workload
 from tests.integration.types import App
 
 logger = logging.getLogger(__name__)
@@ -33,8 +34,11 @@ def test_springboot_saml_integration(
         lambda status: jubilant.all_active(status, saml_integrator.name, spring_boot_app.name),
         timeout=10 * 60,
     )
-    response = session_with_retry.get(
-        f"http://{spring_boot_unit_ip}:{WORKLOAD_PORT}/samltest", timeout=5
+    # A relation change restarts the workload, so it can be briefly unreachable here.
+    response = wait_for_workload(
+        f"http://{spring_boot_unit_ip}:{WORKLOAD_PORT}/samltest",
+        session=session_with_retry,
+        timeout=5,
     )
     assert response.status_code == 200
     assert "simplesaml" in response.text

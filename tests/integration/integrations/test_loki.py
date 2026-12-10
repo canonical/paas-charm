@@ -11,6 +11,7 @@ import jubilant
 import pytest
 import requests
 
+from tests.integration.helpers import wait_for_workload
 from tests.integration.types import App
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ def test_loki_integration(
         juju.wait(lambda status: jubilant.all_active(status, app.name, loki_app.name), delay=10)
         status = juju.status()
         unit_ip = status.apps[app.name].units[app.name + "/0"].address
+        # A relation change restarts the workload, so it can be briefly unreachable here.
+        wait_for_workload(f"http://{unit_ip}:{port}", session=session_with_retry, timeout=10)
         # populate the access log; the session retries while the workload restarts
         for _ in range(10):
             session_with_retry.get(f"http://{unit_ip}:{port}", timeout=10)

@@ -9,6 +9,7 @@ import os
 import pathlib
 import re
 import subprocess
+import time
 import uuid
 import zipfile
 from typing import Generator
@@ -27,6 +28,53 @@ def relation_exists(status: Status, app_name: str, endpoint: str, related_app_na
         relation.related_app == related_app_name
         for relation in status.apps[app_name].relations.get(endpoint, [])
     )
+
+
+def wait_for_workload(
+    url: str,
+    session: requests.Session | None = None,
+    timeout: int = 5,
+    wait: int = 300,
+    interval: int = 5,
+) -> requests.Response:
+    """Poll a workload URL until it answers, and return the response.
+
+    A pod can be briefly unreachable while it restarts after a relation change, even after the
+    charm reports that it is active, so the first request of a test can hit a closed connection.
+    Poll the workload instead of failing on that request. Send the request with a session that
+    retries when a single attempt cannot connect.
+
+    Args:
+        url: Workload URL to poll.
+        session: Session to send the requests with; ``requests`` is used if not given.
+        timeout: Timeout of a single request, in seconds.
+        wait: Time to keep polling, in seconds.
+        interval: Time to wait between two requests, in seconds.
+
+    Returns:
+        The first response that is not an error.
+
+    Raises:
+        TimeoutError: If the workload does not answer with a successful response in time.
+        requests.RequestException: If the last attempt could not connect and the time is up.
+    """
+    deadline = time.monotonic() + wait
+    last_error: requests.RequestException | None = None
+    requester = session.get if session is not None else requests.get
+    while True:
+        try:
+            response = requester(url, timeout=timeout)
+        except requests.RequestException as error:
+            last_error = error
+        else:
+            if response.ok:
+                return response
+            last_error = None
+        if time.monotonic() >= deadline:
+            if last_error is not None:
+                raise last_error
+            raise TimeoutError(f"{url} did not answer within {wait} seconds")
+        time.sleep(interval)
 
 
 def fetch_container_json_logs(pod_name: str, model_name: str, container_name: str) -> list[dict]:
