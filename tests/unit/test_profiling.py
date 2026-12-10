@@ -3,46 +3,45 @@
 
 """Unit tests for the py-spy report of the integration tests."""
 
+import linecache
 import pathlib
 
+from tests.integration import profiling
 from tests.integration.profiling import _label, report
 
 _SITE_PACKAGES = "/venv/lib/python3.14/site-packages"
 _INTEGRATION_TESTS = "/proj/tests/integration"
+_JUJU = f"{_SITE_PACKAGES}/jubilant/_juju.py"
+_TEST = f"{_INTEGRATION_TESTS}/integrations/test_loki.py"
 
 
 def _speedscope_document() -> dict:
     """Return a speedscope document with a pytest thread and an idle thread.
 
-    Each sample of the pytest thread weighs one second, except where noted.
+    Each sample of the pytest thread weighs the number of seconds noted next to it.
     """
-    pytest_main = {"name": "wrap_session", "file": f"{_SITE_PACKAGES}/_pytest/main.py"}
-    test = {"name": "test_loki", "file": f"{_INTEGRATION_TESTS}/integrations/test_loki.py"}
-    fixture = {
-        "name": "loki_app_fixture",
-        "file": f"{_INTEGRATION_TESTS}/integrations/conftest.py",
-    }
-    # py-spy names a method after its class.
-    juju_wait = {"name": "Juju.wait", "file": f"{_SITE_PACKAGES}/jubilant/_juju.py"}
-    juju_deploy = {"name": "Juju.deploy", "file": f"{_SITE_PACKAGES}/jubilant/_juju.py"}
-    juju_cli = {"name": "Juju._cli", "file": f"{_SITE_PACKAGES}/jubilant/_juju.py"}
-    subprocess = {"name": "run", "file": "/usr/lib/python3.14/subprocess.py"}
-    tenacity = {"name": "sleep", "file": f"{_SITE_PACKAGES}/tenacity/tenacity.py"}
-    urllib3 = {"name": "_new_conn", "file": f"{_SITE_PACKAGES}/urllib3/connection.py"}
-    idle_thread = {"name": "wait", "file": "/usr/lib/python3.14/threading.py"}
-    juju_import = {"name": "<module>", "file": f"{_SITE_PACKAGES}/jubilant/_juju.py"}
+
+    def frame(name, file, line=1):
+        """Return a frame as py-spy writes it to a speedscope document."""
+        return {"name": name, "file": file, "line": line}
+
     frames = [
-        pytest_main,
-        test,
-        fixture,
-        juju_wait,
-        juju_deploy,
-        juju_cli,
-        subprocess,
-        tenacity,
-        urllib3,
-        idle_thread,
-        juju_import,
+        frame("wrap_session", f"{_SITE_PACKAGES}/_pytest/main.py", 333),
+        frame("test_loki", _TEST, 48),
+        frame("loki_app_fixture", f"{_INTEGRATION_TESTS}/integrations/conftest.py", 739),
+        frame("Juju.wait", _JUJU, 1748),  # the line that calls time.sleep
+        # py-spy names a method after its class.
+        frame("Juju.deploy", _JUJU),
+        frame("Juju._cli", _JUJU),
+        frame("run", "/usr/lib/python3.14/subprocess.py", 557),
+        frame("sleep", f"{_SITE_PACKAGES}/tenacity/tenacity.py"),
+        frame("_new_conn", f"{_SITE_PACKAGES}/urllib3/connection.py"),
+        frame("wait", "/usr/lib/python3.14/threading.py"),
+        frame("<module>", _JUJU),
+        # Waiting for the output of a command ends in a selector loop.
+        frame("_PollLikeSelector.select", "/usr/lib/python3.14/selectors.py", 398),
+        frame("Retry.sleep", f"{_SITE_PACKAGES}/urllib3/util/retry.py"),
+        frame("test_loki", _TEST, 52),  # another line that calls time.sleep
     ]
 
     def stack(*indices: int) -> list[int]:
@@ -51,10 +50,12 @@ def _speedscope_document() -> dict:
 
     samples = [
         (stack(0, 1, 3), 2.0),  # the test sleeps between status polls
-        (stack(0, 1, 3, 5, 6), 1.0),  # the test polls the status
-        (stack(0, 2, 4, 5, 6), 4.0),  # the fixture deploys an application
-        (stack(0, 1, 7), 1.0),  # the test waits between retries
+        (stack(0, 1, 3, 5, 6, 11), 1.0),  # the test polls the status
+        (stack(0, 2, 4, 5, 6, 11), 4.0),  # the fixture deploys an application
+        (stack(0, 1, 7), 1.0),  # the test waits between tenacity retries
+        (stack(0, 1, 12), 0.5),  # urllib3 waits before it sends a request again
         (stack(0, 1, 8), 1.0),  # the test waits for an HTTP response
+        (stack(0, 13), 0.5),  # the test sleeps in its own code
         (stack(0, 10), 0.5),  # the session imports jubilant
         (stack(), 5.0),  # py-spy could not read the stack
     ]
@@ -81,25 +82,46 @@ def _row(text: str, label: str) -> list[str]:
     return line.split()[-7:]
 
 
-def test_report() -> None:
+def test_report(monkeypatch) -> None:
     """
-    arrange: a profile of a pytest thread next to an idle thread with more time.
+    arrange: a profile of a pytest thread next to an idle thread with more time, and the source
+        lines that the innermost frames of the stacks are at.
     act: report where the time went.
     assert: only the pytest thread is reported, by Juju call and by test code, and by what the
         thread waited for; code that only runs in the jubilant module is not a Juju call.
     """
+    sleep_lines = {
+        (_JUJU, 1748): "            time.sleep(delay)",
+        (_TEST, 52): "        time.sleep(1)",
+    }
+    monkeypatch.setattr(
+        linecache, "getline", lambda file, line, *_: sleep_lines.get((file, line), "")
+    )
+
     text = report(_speedscope_document())
 
-    assert text.startswith("py-spy: 9.5 s sampled on the pytest thread")
-    assert _row(text, "Juju.wait") == ["3.0", "31.6%", "2.0", "1.0", "0.0", "0.0", "0.0"]
-    assert _row(text, "Juju.deploy") == ["4.0", "42.1%", "0.0", "4.0", "0.0", "0.0", "0.0"]
-    assert _row(text, "not in a Juju call") == ["2.5", "26.3%", "0.0", "0.0", "1.0", "1.0", "0.5"]
+    assert text.startswith("py-spy: 10.5 s sampled on the pytest thread")
+    assert _row(text, "Juju.wait") == ["3.0", "28.6%", "2.0", "1.0", "0.0", "0.0", "0.0"]
+    assert _row(text, "Juju.deploy") == ["4.0", "38.1%", "0.0", "4.0", "0.0", "0.0", "0.0"]
+    assert _row(text, "not in a Juju call") == ["3.5", "33.3%", "0.5", "0.0", "1.5", "1.0", "0.5"]
     label = "integrations/test_loki.py:test_loki"
-    assert _row(text, label) == ["5.0", "52.6%", "2.0", "1.0", "1.0", "1.0", "0.0"]
+    assert _row(text, label) == ["6.0", "57.1%", "2.5", "1.0", "1.5", "1.0", "0.0"]
     label = "integrations/conftest.py:loki_app_fixture"
-    assert _row(text, label) == ["4.0", "42.1%", "0.0", "4.0", "0.0", "0.0", "0.0"]
+    assert _row(text, label) == ["4.0", "38.1%", "0.0", "4.0", "0.0", "0.0", "0.0"]
     label = "outside tests and fixtures"
-    assert _row(text, label) == ["0.5", "5.3%", "0.0", "0.0", "0.0", "0.0", "0.5"]
+    assert _row(text, label) == ["0.5", "4.8%", "0.0", "0.0", "0.0", "0.0", "0.5"]
+
+
+def test_waited_for_without_source(monkeypatch) -> None:
+    """
+    arrange: a stack whose innermost frame is at a sleep, with no source file to read.
+    act: find what the stack waits for.
+    assert: the stack counts as other time, because the call to time.sleep cannot be seen.
+    """
+    monkeypatch.setattr(linecache, "getline", lambda file, line, *_: "")
+    stack = [{"name": "test_a", "file": "/elsewhere/test_a.py", "line": 5}]
+
+    assert profiling._waited_for(stack) == "other"
 
 
 def test_label() -> None:
