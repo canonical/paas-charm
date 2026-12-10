@@ -26,3 +26,8 @@ The main advantages of the using the native support are as follows:
   best practices. By using the tooling, you're guaranteed to follow best practices while
   taking advantage of all the latest available features.
 
+Further reading
+---------------
+
+* Previous: :ref:`Web app framework <explanation_web_app_frameworks>`
+* Next: :ref:`Opinionated nature of the tooling <explanation_opinionated_nature>`
