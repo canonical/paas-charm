@@ -70,7 +70,11 @@ ops.CharmBase
             └─ springboot.Charm
 ```
 
-`PaasCharm.__init__` sets up *all* possible integrations (databases, Valkey, S3, SAML, RabbitMQ, tracing, SMTP, OpenFGA, HTTP proxy, ingress, OAuth, observability) by introspecting the charm metadata `requires` dict. Optional integrations are imported with `try/except ImportError` to preserve backwards compatibility when charm libraries have not been fetched.
+`PaasCharm.__init__` sets up the integrations declared in the charm metadata `requires` dict. Databases, HTTP proxy, ingress (including multiple `ingress` endpoints), OAuth and observability are wired directly in `PaasCharm`. Other integrations (Valkey, S3, SAML, SMTP, OpenSearch, OpenFGA, tracing, RabbitMQ) are `CustomRelation` subclasses listed in `PaasCharm.builtin_relations`. Charms add their own through `PaasCharm.custom_relations`; custom relations are merged after built-in ones and take precedence. The `http_proxy` charm lib (fetched with `charmcraft fetch-lib`) is handled defensively: a missing lib logs a hint instead of crashing.
+
+### Custom relations framework
+
+`src/paas_charm/relations.py` is the public extension API: `Context` (read-only config snapshot), `OnChange` (reconcile callback) and the abstract `CustomRelation` (subclass of `ops.Object`). Subclasses set `relation_name`, implement `setup(on_change)`, and optionally override `ensure_ready()` (raise `RelationDataError`/`InvalidRelationDataError` to block the charm), `gen_environment()` (workload env vars) Built-in relations also define `template_fields()` (values exposed to `env` templates; registered in `template_context.py`). Do not override `__init__`. A built-in endpoint declared with the wrong interface raises `InvalidRelationInterfaceError`. Migrations from the legacy per-integration wiring to this framework have been done for SMTP, tracing, OpenFGA and RabbitMQ; see `docs/how-to/add-custom-relation.rst`.
 
 ### Framework config models
 
@@ -92,7 +96,15 @@ Each framework defines a `FrameworkConfig(pydantic.BaseModel)` subclass (e.g. `D
 
 ### paas-config.yaml
 
-A `paas-config.yaml` file **inside the OCI image** (read via `read_paas_config()`) configures framework-level settings such as `framework_logging_format` and custom Prometheus scrape configs. This is distinct from Juju charm config.
+A `paas-config.yaml` file **inside the OCI image** (read via `read_paas_config(relation_interfaces)` in `src/paas_charm/paas_config.py`) configures the charm statically. This is distinct from Juju charm config. Sections:
+
+- `prometheus` — custom scrape configs (`@scheduler:PORT` targets); `port`, `metrics-port`, `metrics-path` overrides.
+- `framework_logging_format` — structured logging (`json` for FastAPI, Flask, Django only).
+- `config` — static values for existing charm config options (e.g. OAuth settings).
+- `relations.<endpoint>` — static settings per endpoint, validated by `RelationConfig` subclasses chosen by Juju **interface name** via `RELATION_CONFIG_BY_INTERFACE` (`ingress` → extra `port` for secondary ingress endpoints, `oauth` → `redirect-path`/`scopes`, `opensearch_client` → required `extra-user-roles: admin`).
+- `env` — workload env vars built from sandboxed Jinja expressions (`src/paas_charm/env_templates.py`, `template_context.py`) over `relations`, `config` and `app`, with `default('text')` fallbacks. References are validated at charm startup.
+
+To add settings for a new interface, add a `RelationConfig` subclass and register it in `RELATION_CONFIG_BY_INTERFACE`.
 
 ### COS (observability)
 
@@ -123,7 +135,7 @@ All public symbols require Google-style docstrings. The flake8-docstrings-comple
 
 ### Adding a new integration
 
-New integrations go in `src/paas_charm/` as a dedicated module (e.g. `rabbitmq.py`). The import must be wrapped in `try/except ImportError` with a `logger.warning(...)` pointing to the `charmcraft fetch-lib` command. The warning must follow the pattern already used in existing integrations, e.g.: `logger.warning("rabbitmq library not available; run: charmcraft fetch-lib charms.rabbitmq_k8s.v0.rabbitmq")`. Wire it up in `PaasCharm.__init__` using the same pattern as existing integrations (check `requires` metadata, conditionally create the requirer, register observers).
+Implement it as a `CustomRelation` subclass in a dedicated module under `src/paas_charm/` (e.g. `rabbitmq.py`, `valkey.py`), and add it to `PaasCharm.builtin_relations`. Prefer PyPI charmlibs packages (`charmlibs-interfaces-*`, `dpcharmlibs-interfaces`) declared in `pyproject.toml` over fetched libs. Validate the interface name (raise `InvalidRelationInterfaceError`), block on missing/invalid data via `ensure_ready()`, percent-encode credentials in connection URLs (`relation_fields.url_userinfo`), keep `gen_environment()` deterministic across reconciliations (e.g. sort units by unit number), and expose `template_fields()` for `paas-config.yaml` `env` templates as the built-in relations do. Call `on_change()` for relation events that must reconcile the workload, including `relation_broken`; use `rerun_migrations=True` when the change should re-run migrations.
 
 ### Adding a new framework
 
@@ -135,7 +147,7 @@ New integrations go in `src/paas_charm/` as a dedicated module (e.g. `rabbitmq.p
 
 ### Commits
 
-All commits must be signed (GPG) and include a CLA sign-off line at the end. PRs are squash-merged onto `main`. Update `docs/changelog.md` for any feature, fix, or significant change.
+All commits must be signed (GPG) and include a CLA sign-off line at the end. PRs are squash-merged onto `main`. Update `docs/changelog.md` (also reachable as `CHANGELOG.md`) under `[Unreleased]` for any feature, fix, or significant change.
 
 ### Pull requests
 
