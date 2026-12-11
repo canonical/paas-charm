@@ -12,6 +12,7 @@ import pytest
 from ops import testing
 
 from paas_charm.charm import PaasCharm
+from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation
 from paas_charm.rabbitmq import RabbitMQRelation
@@ -181,6 +182,7 @@ def test_builtin_relations():
         SpringRabbitMQRelation,
         SpringSmtpRelation,
         SpringTracingRelation,
+        HttpProxyRelation,
     ]
     assert PaasCharm.builtin_relations == [
         ValkeyRelation,
@@ -191,6 +193,7 @@ def test_builtin_relations():
         OpenfgaRelation,
         TracingRelation,
         RabbitMQRelation,
+        HttpProxyRelation,
     ]
 
 
