@@ -12,7 +12,9 @@ The 12-factor app methodology is a set of best practices for building web
 applications that are scalable, maintainable, and deployable. The
 :ref:`12-factor app support <explanation>` in Rockcraft and Charmcraft turns
 those practices into **extensions**, one to build a container image, and
-another that builds the software operator that manages the image.
+another that builds the software operator that manages the image. From there,
+Juju deploys and manages the application on a Kubernetes cloud, where the
+charming ecosystem provides everything needed for operating the app.
 
 In this tutorial, you'll see what those extensions do. You'll start from an
 empty directory, let the ``flask-framework`` extension tell you what it
@@ -20,6 +22,73 @@ expects from a Flask project, meet those expectations, and then read the rock
 and charm definitions that the extension generates for you. By the end, you'll
 know which parts of the 12-factor methodology the tooling handles, which parts
 it leaves to you, and where each piece lives.
+
+.. mermaid::
+
+    flowchart LR
+    %% -- Styling Classes --
+    classDef nodeBox fill:#fff,stroke:#666,stroke-width:2px,color:#333,rx:5,ry:5,text-align:center;
+    classDef groupContainer fill:none,stroke:#7c4dff,stroke-width:2px,stroke-dasharray: 5 5,color:#333,font-size:12px;
+    classDef tutorialContainer fill:none,stroke:#e95420,stroke-width:2px,color:#e95420,font-size:13px,font-weight:bold;
+
+    %% -- Main Flow Styling --
+    linkStyle default stroke:#7c4dff,stroke-width:2px,fill:none;
+
+    U((&nbsp;&nbsp;&nbsp;&nbsp;User&nbsp;&nbsp;&nbsp;&nbsp;)):::nodeBox
+
+    subgraph Tutorial ["This tutorial"]
+        direction LR
+
+        %% -- Phase 1 --
+        subgraph S1 ["INITIALIZE"]
+            direction TB
+            C1((Charmcraft &<br/>Rockcraft)):::nodeBox
+            D1["12-factor web app"]:::nodeBox
+            D1 ~~~ C1
+        end
+
+        %% -- Phase 2 --
+        subgraph S2 ["GENERATE"]
+            direction TB
+            C2((Charmcraft &<br/>Rockcraft)):::nodeBox
+            D2["Templating<br/>Charm & rock manifest"]:::nodeBox
+            D2 ~~~ C2
+        end
+    end
+
+    %% -- Phase 3 --
+    subgraph S3 ["BUILD"]
+        direction TB
+        C3((Charmcraft &<br/>Rockcraft)):::nodeBox
+        D3["Project detection<br/>OCI image & charm artifacts<br/>Versioning"]:::nodeBox
+        D3 ~~~ C3
+    end
+
+    %% -- Phase 4 --
+    subgraph S4 ["DEPLOY & RUN"]
+        direction TB
+        C4((&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Juju&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)):::nodeBox
+        D4["Configure"]:::nodeBox
+        D4 ~~~ C4
+    end
+
+    %% -- Phase 5 --
+    subgraph S5 ["OPERATE"]
+        direction TB
+        C5((Juju & Other<br/>Charms)):::nodeBox
+        D5["Integrate<br/>Upgrade<br/>Scale<br/>Observe"]:::nodeBox
+        D5 ~~~ C5
+    end
+
+    %% -- Connections --
+    U --> S1 --> S2 --> S3 --> S4 --> S5
+
+    %% -- Keep internal spacer links invisible despite linkStyle default --
+    linkStyle 0,1,2,3,4 stroke:none,stroke-width:0px;
+
+    %% -- Apply Group Styles --
+    class S1,S2,S3,S4,S5 groupContainer
+    class Tutorial tutorialContainer
 
 .. note::
 
@@ -33,7 +102,7 @@ but the files and services an extension generates are specific to its framework.
 you understand how ``flask-framework`` works, you can read the output of the
 other framework extensions the same way.
 
-This tutorial should take about 60 minutes to complete, most of which is
+This tutorial should take about 30 minutes to complete, most of which is
 spent provisioning the development environment.
 
 What you'll need
@@ -80,7 +149,7 @@ Launch a virtual machine
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 First, :external+multipass:ref:`install Multipass <how-to-guides-install-multipass>`.
-Launch an Ubuntu 26.04 VM named ``12f-dev``:
+Launch an Ubuntu 26.04 VM named ``tutorial-12f-dev``:
 
 .. code-block:: bash
 
@@ -92,15 +161,16 @@ Unless stated otherwise, work entirely within the VM from now on.
 Install the necessary tools
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Install Concierge with ``classic`` confinement, which grants it access to
+Install Concierge with classic confinement, which grants it access to
 the whole file system:
 
 .. code-block:: bash
 
     sudo snap install concierge --classic
 
-Then prepare the VM. The Ubuntu 26.04 LTS extensions need the candidate release
-of Rockcraft and the edge release of Charmcraft:
+The Ubuntu 26.04 LTS extensions need the candidate release
+of Rockcraft and the edge release of Charmcraft. Prepare the VM while
+specifying the needed channels:
 
 .. code-block:: bash
 
@@ -140,7 +210,7 @@ you'll run Rockcraft and Charmcraft:
     export ROCKCRAFT_ENABLE_EXPERIMENTAL_EXTENSIONS=1
     export CHARMCRAFT_ENABLE_EXPERIMENTAL_EXTENSIONS=1
 
-.. important::
+.. note::
 
     These variables apply only to the shell that sets them. If you open a new
     terminal or shell into the VM again, set them again.
@@ -221,6 +291,10 @@ To satisfy the first requirement, let's create a ``requirements.txt`` file:
     :caption: ~/flask-hello-world/requirements.txt
 
     Flask==3.1.3
+
+.. admonition:: 12-factor methodology
+
+    This step relates to :ref:`Factor II, Dependencies <explanation_12_factor_principles_applied>`.
 
 Then create a file called ``app.py`` with the following code:
 
@@ -316,6 +390,13 @@ Note what isn't there: no database, no ingress, and nowhere to send logs.
 A rock describes how to build and run one process. Connecting that process to
 the rest of a deployment is the charm's job.
 
+.. admonition:: 12-factor methodology
+
+    The Gunicorn service running in the rock relates to Factor VI (Processes), while
+    the ``parts`` and ``services`` keys relate to Factor V (Build, release, run).
+
+    See also: :ref:`explanation_12_factor_principles_applied`
+
 Initialize the charm
 --------------------
 
@@ -342,6 +423,10 @@ The charm class is also short. It inherits from ``paas_charm.flask.Charm``, whic
 provides the behavior that every Flask charm shares. You don't need to write that
 behavior yourself.
 
+.. admonition:: 12-factor methodology
+
+    Keeping the rock and charm together relates to :ref:`Factor I, Codebase <explanation_12_factor_principles_applied>`.
+
 Read the charm expansion
 ------------------------
 
@@ -365,6 +450,10 @@ Look for these parts of the charm definition:
 The chain is now complete: your app goes into the rock, the rock goes into
 the charm as a resource, and the charm runs it.
 
+.. admonition:: 12-factor methodology
+
+    The ``config`` options relate to :ref:`Factor III, Config <explanation_12_factor_principles_applied>`.
+
 Supply what the extension leaves to you
 ---------------------------------------
 
@@ -374,9 +463,7 @@ Add a backing service
 ~~~~~~~~~~~~~~~~~~~~~
 
 The extension doesn't add a database to the charm, and no extension does.
-However, the extension allows you to add a database if your app requires one,
-fulfilling
-:ref:`Factor IV, Backing services <explanation_12_factor_principles_applied>`.
+However, the extension allows you to add a database if your app requires one.
 
 If your app uses a PostgreSQL database, you'd declare it as a relation in
 ``charmcraft.yaml``:
@@ -394,6 +481,10 @@ Note that this block already appears in your ``charmcraft.yaml`` as a comment.
 When the relation is in place, the charm passes the connection details to
 your app as environment variables. Your app doesn't hold a database address.
 
+.. admonition:: 12-factor methodology
+
+    The database relation fulfills :ref:`Factor IV, Backing services <explanation_12_factor_principles_applied>`.
+
 Set the runtime port
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -406,8 +497,15 @@ tunes, goes into an optional ``paas-config.yaml`` file next to
 
     port: 8000
 
-This is :ref:`Factor VII, Port binding
-<explanation_12_factor_principles_applied>`. Port 8000 is already the default
+
+.. admonition:: 12-factor methodology
+
+    In general, the ``paas-config.yaml`` relates to Factor III (Config),
+    but setting ``port`` specifically relates to Factor VII (Port binding).
+
+    See also: :ref:`explanation_12_factor_principles_applied`
+
+Port 8000 is already the default
 for Flask, so this file doesn't change the behavior here. It shows where the
 setting lives.
 
