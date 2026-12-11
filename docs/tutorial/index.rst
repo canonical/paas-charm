@@ -4,6 +4,14 @@
 Tutorials
 =========
 
+Get introduced to the 12-factor app extensions and learn how they relate to
+the 12-factor methodology in:
+
+.. toctree::
+  :maxdepth: 1
+
+  Explore 12-factor app support <tutorial-explore-12-factor>
+
 Ubuntu 26.04
 ------------
 
