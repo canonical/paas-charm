@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * refactor: Move the OpenFGA relation to the custom relations framework. A built-in
   `openfga` endpoint declared with an interface other than `openfga` now raises
   `InvalidRelationInterfaceError`.
+* docs: Add a new tutorial that uses `flask-framework` as an example to introduce users
+  to the Rockcraft and Charmcraft extensions and tie their design back to the 12-factor methodology.
 
 ## 2.0.0b4 - 2026-12-07
 
