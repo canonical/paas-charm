@@ -381,6 +381,20 @@ Support for the v0 version of the ``loki_push_api`` library is removed. Charms
 must use the v1 library.
 (`Pull request #374 <https://github.com/canonical/paas-charm/pull/374>`_)
 
+Incomplete built-in relations block the charm
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A built-in integration migrated to the custom relations framework (``valkey``,
+``s3``, ``saml``, ``smtp``, ``openfga``, ``tracing`` and ``rabbitmq``) now blocks
+the unit while the relation exists but the provider has not shared usable data.
+The status reports a ``RelationDataError`` naming the integration and its data as
+not ready, and the workload does not receive the integration environment variables
+until the data is available. Previously the charm started as active without those
+variables. Deployments that relate to a provider with incomplete data must either
+wait for the provider to publish its data or remove the relation. Absent required
+endpoints continue to block with a missing integration status.
+(`Pull request #439 <https://github.com/canonical/paas-charm/pull/439>`_)
+
 Bug fixes
 ---------
 

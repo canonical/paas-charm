@@ -3,9 +3,9 @@
 Web app framework
 =================
 
-The 12-Factor app support in Charmcraft and Rockcraft is opinionated by design.
+The 12-factor app support in Charmcraft and Rockcraft is opinionated by design.
 That way, if your application is written with one of the supported frameworks
-and follows the conventions, the 12-Factor project will be able to automatically
+and follows the conventions, the 12-factor app support will be able to automatically
 create a software operator for it.
 
 

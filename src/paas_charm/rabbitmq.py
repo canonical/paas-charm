@@ -30,19 +30,28 @@ See https://github.com/openstack-charmers/charm-rabbitmq-k8s/blob/main/lib/charm
 
 import logging
 import urllib.parse
-from dataclasses import asdict
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, fields
 from typing import NamedTuple
 
 from ops import CharmBase, HookEvent
 from ops.framework import EventBase, EventSource, Object, ObjectEvents
-from ops.model import Relation
+from ops.model import Relation, Unit
 from pydantic import BaseModel, Field, ValidationError
 
-from paas_charm.exceptions import InvalidRelationDataError
-from paas_charm.relation_fields import RabbitMQURLFields, url_fields, url_userinfo
+from paas_charm import env_templates
+from paas_charm.exceptions import (
+    InvalidRelationDataError,
+    InvalidRelationInterfaceError,
+    RelationDataError,
+)
+from paas_charm.relation_fields import URLFields, url_fields, url_userinfo
+from paas_charm.relations import CustomRelation, OnChange
 from paas_charm.utils import build_validation_error_message
 
 logger = logging.getLogger(__name__)
+
+RABBITMQ_RELATION_NAME = "rabbitmq"
 
 
 class RabbitMQConnectedEvent(EventBase):
@@ -78,7 +87,18 @@ class InvalidRabbitMQRelationDataError(InvalidRelationDataError):
         relation: The RabbitMQ relation name.
     """
 
-    relation = "rabbitmq"
+    relation = RABBITMQ_RELATION_NAME
+
+
+@dataclass(kw_only=True)
+class RabbitMQURLFields(URLFields):
+    """URL components for a RabbitMQ connection.
+
+    Attrs:
+        connect_strings: Comma-separated broker URLs, if supplied.
+    """
+
+    connect_strings: str | None
 
 
 class PaaSRabbitMQRelationData(BaseModel):
@@ -134,13 +154,24 @@ def rabbitmq_fields(data: PaaSRabbitMQRelationData) -> dict[str, str]:
     Returns:
         Populated URL components and virtual host.
     """
-    fields = RabbitMQURLFields(
+    connection_fields = RabbitMQURLFields(
         **asdict(url_fields(data.amqp_uri)), connect_strings=",".join(data.amqp_uris) or None
     ).available()
-    fields.update(username=data.username, password=data.password)
+    connection_fields.update(username=data.username, password=data.password)
     if data.vhost:
-        fields["vhost"] = data.vhost
-    return fields
+        connection_fields["vhost"] = data.vhost
+    return connection_fields
+
+
+def rabbitmq_template_fields() -> set[str]:
+    """Get the RabbitMQ field names exposed to ``env`` templates.
+
+    Returns:
+        The relation data fields together with the parsed connection URL parts.
+    """
+    return set(PaaSRabbitMQRelationData.model_fields) | {
+        field.name for field in fields(RabbitMQURLFields)
+    }
 
 
 class Credentials(NamedTuple):
@@ -222,6 +253,11 @@ class RabbitMQRequires(Object):
         """The RabbitMQ relation."""
         return self.framework.model.get_relation(self.relation_name)
 
+    @staticmethod
+    def _sorted_units(units: Iterable[Unit]) -> list[Unit]:
+        """Sort units by unit number, so the result doesn't depend on set order."""
+        return sorted(units, key=lambda unit: int(unit.name.rsplit("/", 1)[1]))
+
     @property
     def hostnames(self) -> list[str]:
         """Return a list of remote RMQ hosts from the RabbitMQ relation."""
@@ -229,7 +265,7 @@ class RabbitMQRequires(Object):
         rel = self._rabbitmq_rel
         if not rel:
             return _hosts
-        for unit in rel.units:
+        for unit in self._sorted_units(rel.units):
             if hostname := rel.data[unit].get("hostname"):
                 _hosts.append(hostname)
         if not _hosts:
@@ -242,7 +278,7 @@ class RabbitMQRequires(Object):
         """The RabbitMQ hostname, password."""
         if not self._rabbitmq_rel:
             return None
-        for unit in self._rabbitmq_rel.units:
+        for unit in self._sorted_units(self._rabbitmq_rel.units):
             unit_data = self._rabbitmq_rel.data[unit]
             # All of the passwords should be equal. If it is
             # in the unit data, get it and override the password
@@ -314,3 +350,112 @@ class RabbitMQRequires(Object):
             raise InvalidRabbitMQRelationDataError(
                 f"Invalid {PaaSRabbitMQRelationData.__name__}: {error_messages.short}"
             ) from exc
+
+
+class RabbitMQRelation(CustomRelation):
+    """RabbitMQ broker relation.
+
+    Attrs:
+        relation_name: Name of the relation.
+    """
+
+    relation_name = RABBITMQ_RELATION_NAME
+
+    def setup(self, on_change: OnChange) -> None:
+        """Wire RabbitMQ relation events.
+
+        Args:
+            on_change: callback requesting a reconcile/``restart``.
+
+        Raises:
+            InvalidRelationInterfaceError: If the built-in RabbitMQ relation uses an invalid
+                interface.
+        """
+        requires = self.charm.framework.meta.requires
+        if requires[RABBITMQ_RELATION_NAME].interface_name != RABBITMQ_RELATION_NAME:
+            raise InvalidRelationInterfaceError(
+                "Built-in RabbitMQ relation interface is not 'rabbitmq'"
+            )
+
+        self._requirer = RabbitMQRequires(
+            self.charm,
+            self.relation_name,
+            username=self.context.app_name,
+            vhost="/",
+        )
+        self._framework_observe(self._requirer.on.connected, on_change, True)
+        # RabbitMQRequires only emits `ready` while the provider data is complete, so a
+        # relation change that withdraws the hostname or password would never be reconciled.
+        # Observe the raw events instead: while the data is missing, `on_change` blocks the
+        # unit before it restarts the workload or re-runs migrations.
+        self._framework_observe(
+            self.charm.on[RABBITMQ_RELATION_NAME].relation_changed, on_change, True
+        )
+        self._framework_observe(
+            self.charm.on[RABBITMQ_RELATION_NAME].relation_departed, on_change, True
+        )
+        self._framework_observe(self._requirer.on.departed, on_change, False)
+
+    def ensure_ready(self) -> None:
+        """Check that configured RabbitMQ relation data is ready.
+
+        Raises:
+            RelationDataError: If configured RabbitMQ relation data is absent or invalid.
+        """
+        if not self._requirer:  # not configured
+            return
+        try:
+            relation_data = self._requirer.get_relation_data()
+        except InvalidRelationDataError as exc:
+            raise RelationDataError(str(exc), self.relation_name) from exc
+        if relation_data is None:
+            raise RelationDataError("RabbitMQ relation data is not ready", self.relation_name)
+
+    def get_relation_data(self) -> PaaSRabbitMQRelationData | None:
+        """Get the RabbitMQ relation data.
+
+        Returns:
+            The RabbitMQ relation data, or None if not configured or not available.
+        """
+        if not self._requirer:
+            return None
+        return self._requirer.get_relation_data()
+
+    def gen_environment(self) -> dict[str, str]:
+        """Return workload environment variables for this relation.
+
+        Returns:
+            A mapping of environment variable names to values (default ``{}``).
+        """
+        return self._generate_rabbitmq_env(self.get_relation_data())
+
+    def template_fields(self) -> dict[str, str]:
+        """Return the values exposed to ``env`` templates in ``paas-config.yaml``.
+
+        Returns:
+            The RabbitMQ relation data fields.
+        """
+        relation_data = self.get_relation_data()
+        if not relation_data:
+            return {}
+        return {
+            **env_templates.model_fields(relation_data),
+            **rabbitmq_fields(relation_data),
+        }
+
+    @staticmethod
+    def _generate_rabbitmq_env(
+        relation_data: PaaSRabbitMQRelationData | None = None,
+    ) -> dict[str, str]:
+        """Generate environment variables from RabbitMQ relation data.
+
+        Args:
+            relation_data: The charm RabbitMQ integration relation data.
+
+        Returns:
+            RabbitMQ environment mappings if RabbitMQ relation data is available, empty
+            dictionary otherwise.
+        """
+        if not relation_data:
+            return {}
+        return {f"RABBITMQ_{k.upper()}": v for k, v in rabbitmq_fields(relation_data).items()}
