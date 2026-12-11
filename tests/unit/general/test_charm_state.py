@@ -16,7 +16,6 @@ from paas_charm.charm_state import (
     framework_config_option_fields,
 )
 from paas_charm.flask.charm import FlaskConfig
-from paas_charm.rabbitmq import InvalidRabbitMQRelationDataError
 from paas_charm.s3 import InvalidS3RelationDataError
 from paas_charm.valkey import InvalidValkeyRelationDataError
 
@@ -80,10 +79,6 @@ def test_framework_alias_choice_priority(names, expected):
     "error",
     [
         pytest.param(
-            InvalidRabbitMQRelationDataError("Invalid RabbitMQ relation data"),
-            id="Invalid RabbitMQ relation data",
-        ),
-        pytest.param(
             InvalidValkeyRelationDataError("Invalid Valkey relation data"),
             id="Invalid Valkey relation data",
         ),
@@ -95,8 +90,8 @@ def test_framework_alias_choice_priority(names, expected):
 )
 def test_charm_state_integration_state_build_error(error):
     """Test invalid relation data errors."""
-    rabbitmq_mock = MagicMock()
-    rabbitmq_mock.get_relation_data.side_effect = error
+    database_mock = MagicMock()
+    database_mock.to_relation_data.side_effect = error
     with pytest.raises(RelationDataError):
         CharmState.from_charm(
             charm_dir=f"{PROJECT_ROOT}/examples/flask/charm",
@@ -106,8 +101,7 @@ def test_charm_state_integration_state_build_error(error):
             secret_key=MagicMock(),
             peers=MagicMock(),
             integration_requirers=IntegrationRequirers(
-                databases=MagicMock(),
-                rabbitmq=rabbitmq_mock,
+                databases={"postgresql": database_mock},
             ),
             base_url="http://test-base-url",
         )
