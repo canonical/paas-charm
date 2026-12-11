@@ -272,7 +272,7 @@ changes, review and follow the contributing guidelines in the specific repositor
 
 .. seealso::
 
-  :external+open-documentation-academy:doc:`Get started as a CODA contributor <docs/howto/get-started/index>`
+  `Get started as a CODA contributor <https://discourse.ubuntu.com/t/getting-started/42769>`_
 
 Code
 ----
