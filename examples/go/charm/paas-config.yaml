@@ -7,3 +7,5 @@ relations:
   oidc:
     redirect-path: /auth/openid-connect/callback
     scopes: [openid, profile, email]
+  opensearch:
+    extra-user-roles: admin

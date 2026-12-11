@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from charms.data_platform_libs.v0.data_interfaces import OpenSearchRequires
-from ops import ModelError, RelationMeta, RelationRole, SecretNotFoundError
+from ops import ModelError, RelationMeta, RelationRole, SecretNotFoundError, pebble
 
 from paas_charm.exceptions import (
     InvalidRelationInterfaceError,
@@ -67,6 +67,7 @@ EXPECTED_ENV = {
     "OPENSEARCH_USERNAME": "opensearch-client_1",
     "OPENSEARCH_PASSWORD": "test-password",
     "OPENSEARCH_TLS_CA": TLS_CA,
+    "OPENSEARCH_TLS_CA_FILE": "/tmp/paas-charm/opensearch-ca.pem",
     "OPENSEARCH_INDEX": "test-index",
     "OPENSEARCH_VERSION": "2.19.0",
 }
@@ -399,6 +400,29 @@ def test_gen_environment_when_ready(relation_data, expected_env):
     relation = _make_relation(requirer=_make_requirer({RELATION_ID: relation_data}))
 
     assert relation.gen_environment() == expected_env
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(pebble.ConnectionError("cannot connect"), id="connection error"),
+        pytest.param(pebble.PathError("generic-file-error", "cannot write"), id="path error"),
+    ],
+)
+def test_gen_environment_when_ca_file_cannot_be_written(error, caplog):
+    """
+    arrange: given OpenSearchRelation with a valid databag and a container that rejects writes.
+    act: when gen_environment is called.
+    assert: the variables are returned, no exception is raised and a warning is logged.
+    """
+    charm = MagicMock()
+    charm.unit.get_container.return_value.push.side_effect = error
+    relation = _make_relation(
+        requirer=_make_requirer({RELATION_ID: PROVIDER_RELATION_DATA_TLS_CA}), charm=charm
+    )
+
+    assert relation.gen_environment() == EXPECTED_ENV
+    assert "Cannot sync the OpenSearch CA file" in caplog.text
 
 
 @pytest.mark.parametrize("relation_databags", NOT_READY_RELATION_DATABAGS)

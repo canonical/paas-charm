@@ -3,6 +3,7 @@
 
 """Integrations unit tests."""
 
+import dataclasses
 import json
 import pathlib
 import unittest
@@ -34,6 +35,8 @@ from paas_charm.charm_state import CharmState, IntegrationsState
 from paas_charm.databases import PaaSDatabaseRelationData
 from paas_charm.exceptions import CharmConfigInvalidError, RelationDataError
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
+from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
+from paas_charm.rabbitmq import PaaSRabbitMQRelationData
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.smtp import SmtpRelation
@@ -52,6 +55,59 @@ S3_ATTRIBUTES = [
     "header1:value1",
     "header2:value2",
 ]
+OPENSEARCH_ENDPOINTS = "10.1.1.1:9200,10.1.1.2:9200"
+OPENSEARCH_USERNAME = "opensearch-client_7"
+OPENSEARCH_PASSWORD = "test-opensearch-password"
+OPENSEARCH_TLS_CA = (
+    "-----BEGIN CERTIFICATE-----\nTHE INTERMEDIATE CA CERTIFICATE\n-----END CERTIFICATE-----\n"
+    "-----BEGIN CERTIFICATE-----\nTHE ROOT CA CERTIFICATE\n-----END CERTIFICATE-----"
+)
+OPENSEARCH_INDEX = "test-index"
+OPENSEARCH_TLS_CA_FILE = "/tmp/paas-charm/opensearch-ca.pem"
+OPENSEARCH_VARIABLES = {
+    "OPENSEARCH_ENDPOINTS": OPENSEARCH_ENDPOINTS,
+    "OPENSEARCH_USERNAME": OPENSEARCH_USERNAME,
+    "OPENSEARCH_PASSWORD": OPENSEARCH_PASSWORD,
+    "OPENSEARCH_TLS_CA": OPENSEARCH_TLS_CA,
+    "OPENSEARCH_TLS_CA_FILE": OPENSEARCH_TLS_CA_FILE,
+}
+
+
+def _opensearch_relation_data(state_dict: dict, **optional: str) -> dict[str, str]:
+    """Build the data that the OpenSearch provider shares.
+
+    Args:
+        state_dict: The framework state to add the provider's secrets to.
+        **optional: The optional provider fields, such as the index and the version.
+
+    Returns:
+        The provider relation data, with the secret fields pointing to the state secrets.
+    """
+    user_secret = testing.Secret(
+        tracked_content={"username": OPENSEARCH_USERNAME, "password": OPENSEARCH_PASSWORD}
+    )
+    tls_secret = testing.Secret(tracked_content={"tls": "True", "tls-ca": OPENSEARCH_TLS_CA})
+    state_dict["secrets"].extend([user_secret, tls_secret])
+    return {
+        "endpoints": OPENSEARCH_ENDPOINTS,
+        "secret-user": user_secret.id,
+        "secret-tls": tls_secret.id,
+        **optional,
+    }
+
+
+def _opensearch_variables(out: testing.State, framework: str) -> dict[str, str]:
+    """Return the OpenSearch variables of the framework workload.
+
+    Args:
+        out: The state after the event.
+        framework: The service name of the framework workload.
+
+    Returns:
+        The environment entries of the service that the relation sets.
+    """
+    environment = out.get_container("app").plan.services[framework].environment
+    return {key: value for key, value in environment.items() if key.startswith("OPENSEARCH_")}
 
 
 def _generate_map_integrations_to_env_parameters(prefix: str = ""):
@@ -366,6 +422,40 @@ def test_generate_integration_environments(
                 "SMTP_USER": "testingusername",
             },
             id="SMTP",
+        ),
+        pytest.param(
+            OpenSearchRelation._generate_opensearch_env(
+                PaaSOpenSearchRelationData.model_validate(
+                    {
+                        "endpoints": OPENSEARCH_ENDPOINTS,
+                        "username": OPENSEARCH_USERNAME,
+                        "password": OPENSEARCH_PASSWORD,
+                        "tls-ca": OPENSEARCH_TLS_CA,
+                        "index": OPENSEARCH_INDEX,
+                        "version": "2.19.0",
+                    }
+                )
+            ),
+            {
+                **OPENSEARCH_VARIABLES,
+                "OPENSEARCH_INDEX": OPENSEARCH_INDEX,
+                "OPENSEARCH_VERSION": "2.19.0",
+            },
+            id="OpenSearch",
+        ),
+        pytest.param(
+            OpenSearchRelation._generate_opensearch_env(
+                PaaSOpenSearchRelationData.model_validate(
+                    {
+                        "endpoints": OPENSEARCH_ENDPOINTS,
+                        "username": OPENSEARCH_USERNAME,
+                        "password": OPENSEARCH_PASSWORD,
+                        "tls-ca": OPENSEARCH_TLS_CA,
+                    }
+                )
+            ),
+            OPENSEARCH_VARIABLES,
+            id="OpenSearch without index and version",
         ),
     ],
 )
@@ -816,6 +906,202 @@ def test_openfga_not_activated(
     assert service_env.get("FGA_TOKEN") is None
     assert service_env.get("FGA_GRPC_API_URL") is None
     assert service_env.get("FGA_HTTP_API_URL") is None
+
+
+OPENSEARCH_FRAMEWORKS = [
+    pytest.param(FlaskCharm, "flask", id="flask"),
+    pytest.param(DjangoCharm, "django", id="django"),
+    pytest.param(FastAPICharm, "fastapi", id="fastapi"),
+    pytest.param(GoCharm, "go", id="go"),
+    pytest.param(ExpressJSCharm, "expressjs", id="expressjs"),
+]
+
+
+@pytest.mark.parametrize("charm_type, framework", OPENSEARCH_FRAMEWORKS)
+def test_opensearch_relation_when_ca_arrives_later(
+    charm_type: type,
+    framework: str,
+    context_factory,
+    framework_state_factory,
+):
+    """
+    arrange: Integrate the charm with an opensearch charm whose provider has shared
+        everything but the CA chain.
+    act: Run the config-changed event, then the relation-changed event in which the provider
+        shares the CA chain.
+    assert: The charm is blocked until the CA chain arrives, then active with the opensearch
+        variables.
+    """
+    state_dict = framework_state_factory(charm_type)
+    provider_data = _opensearch_relation_data(state_dict, index=OPENSEARCH_INDEX)
+    shared_before_ca = {key: value for key, value in provider_data.items() if key != "secret-tls"}
+    relation = testing.Relation(
+        endpoint="opensearch",
+        interface="opensearch_client",
+        remote_app_data=shared_before_ca,
+        # OpenSearchRequires compares the provider data with the copy that it saved during the
+        # previous relation-changed event, so only the CA chain is new in the next one.
+        local_unit_data={"data": json.dumps(shared_before_ca)},
+    )
+    state_dict["relations"].append(relation)
+    context = context_factory(charm_type)
+    out = context.run(context.on.config_changed(), testing.State(**state_dict))
+
+    assert out.unit_status == testing.BlockedStatus(
+        "RelationDataError: OpenSearch relation data is not ready"
+    )
+
+    relation_with_ca = dataclasses.replace(
+        out.get_relation(relation.id),
+        remote_app_data={**shared_before_ca, "secret-tls": provider_data["secret-tls"]},
+    )
+    other_relations = [other for other in out.relations if other.id != relation.id]
+    out = context.run(
+        context.on.relation_changed(relation_with_ca),
+        dataclasses.replace(out, relations=[*other_relations, relation_with_ca]),
+    )
+
+    assert out.unit_status == ActiveStatus()
+    assert _opensearch_variables(out, framework) == {
+        **OPENSEARCH_VARIABLES,
+        "OPENSEARCH_INDEX": OPENSEARCH_INDEX,
+    }
+
+
+def _opensearch_ca_file(out: testing.State, context: testing.Context) -> pathlib.Path:
+    """Return the host path of the CA file in the workload container filesystem.
+
+    Args:
+        out: The state after the event.
+        context: The context that ran the event.
+
+    Returns:
+        The path of the CA file in the container filesystem.
+    """
+    return out.get_container("app").get_filesystem(context) / OPENSEARCH_TLS_CA_FILE.lstrip("/")
+
+
+@pytest.mark.parametrize("charm_type, framework", OPENSEARCH_FRAMEWORKS)
+def test_opensearch_relation_writes_ca_file(
+    charm_type: type,
+    framework: str,
+    context_factory,
+    framework_state_factory,
+):
+    """
+    arrange: Integrate the charm with an opensearch charm that has shared the CA chain.
+    act: Run the config-changed event.
+    assert: The CA chain is written to the CA file and the workload gets the file path.
+    """
+    state_dict = framework_state_factory(charm_type)
+    state_dict["relations"].append(
+        testing.Relation(
+            endpoint="opensearch",
+            interface="opensearch_client",
+            remote_app_data=_opensearch_relation_data(state_dict),
+        )
+    )
+    context = context_factory(charm_type)
+
+    out = context.run(context.on.config_changed(), testing.State(**state_dict))
+
+    assert out.unit_status == ActiveStatus()
+    assert _opensearch_variables(out, framework)["OPENSEARCH_TLS_CA_FILE"] == (
+        OPENSEARCH_TLS_CA_FILE
+    )
+    assert _opensearch_ca_file(out, context).read_text() == OPENSEARCH_TLS_CA
+
+
+@pytest.mark.parametrize("charm_type, framework", OPENSEARCH_FRAMEWORKS)
+def test_opensearch_ca_rotation_rewrites_ca_file(
+    charm_type: type,
+    framework: str,
+    context_factory,
+    framework_state_factory,
+):
+    """
+    arrange: Integrate the charm with an opensearch charm, then let the provider publish a new
+        revision of the TLS secret with a rotated CA chain.
+    act: Run the secret-changed event of the TLS secret.
+    assert: The charm reads the new revision: the CA file and the CA variable hold the new chain.
+    """
+    rotated_ca = "-----BEGIN CERTIFICATE-----\nTHE ROTATED CA\n-----END CERTIFICATE-----"
+    state_dict = framework_state_factory(charm_type)
+    user_secret = testing.Secret(
+        tracked_content={"username": OPENSEARCH_USERNAME, "password": OPENSEARCH_PASSWORD}
+    )
+    tls_secret = testing.Secret(
+        tracked_content={"tls": "True", "tls-ca": OPENSEARCH_TLS_CA},
+        latest_content={"tls": "True", "tls-ca": rotated_ca},
+    )
+    state_dict["secrets"].extend([user_secret, tls_secret])
+    provider_data = {
+        "endpoints": OPENSEARCH_ENDPOINTS,
+        "secret-user": user_secret.id,
+        "secret-tls": tls_secret.id,
+    }
+    relation = testing.Relation(
+        endpoint="opensearch",
+        interface="opensearch_client",
+        remote_app_data=provider_data,
+        local_unit_data={"data": json.dumps(provider_data)},
+    )
+    state_dict["relations"].append(relation)
+    context = context_factory(charm_type)
+    # The requirer labels the provider's secrets when it first sees them in relation-changed;
+    # secret-changed events carry that label.
+    tls_secret = dataclasses.replace(tls_secret, label=f"opensearch.{relation.id}.tls.secret")
+    state_dict["secrets"] = [
+        secret for secret in state_dict["secrets"] if secret.id != tls_secret.id
+    ] + [tls_secret]
+
+    out = context.run(context.on.secret_changed(tls_secret), testing.State(**state_dict))
+
+    assert out.unit_status == ActiveStatus()
+    assert _opensearch_variables(out, framework)["OPENSEARCH_TLS_CA"] == rotated_ca
+    assert _opensearch_ca_file(out, context).read_text() == rotated_ca
+
+
+@pytest.mark.parametrize("charm_type, framework", OPENSEARCH_FRAMEWORKS)
+def test_opensearch_relation_broken_removes_ca_file(
+    charm_type: type,
+    framework: str,
+    context_factory,
+    framework_state_factory,
+    tmp_path,
+):
+    """
+    arrange: Integrate the charm with an opensearch charm, with the CA file already written.
+    act: Run the relation-broken event.
+    assert: The workload has no opensearch variables and the CA file is removed.
+    """
+    state_dict = framework_state_factory(charm_type)
+    relation = testing.Relation(
+        endpoint="opensearch",
+        interface="opensearch_client",
+        remote_app_data=_opensearch_relation_data(state_dict),
+    )
+    state_dict["relations"].append(relation)
+    ca_dir = tmp_path / f"{framework}-ca"
+    ca_dir.mkdir()
+    (ca_dir / "opensearch-ca.pem").write_text(OPENSEARCH_TLS_CA)
+    container = next(iter(state_dict["containers"]))
+    state_dict["containers"] = {
+        dataclasses.replace(
+            container,
+            mounts={
+                **container.mounts,
+                "paas-charm": testing.Mount(location="/tmp/paas-charm", source=ca_dir),
+            },
+        )
+    }
+    context = context_factory(charm_type)
+
+    out = context.run(context.on.relation_broken(relation), testing.State(**state_dict))
+
+    assert out.unit_status == ActiveStatus()
+    assert not _opensearch_variables(out, framework)
+    assert not (ca_dir / "opensearch-ca.pem").exists()
 
 
 def test_peers_relation_departed_reconciles(context_factory, flask_base_state):
