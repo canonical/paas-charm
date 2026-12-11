@@ -18,6 +18,7 @@ from paas_charm.charm import PaasCharm
 from paas_charm.framework import FrameworkConfig
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
+from paas_charm.rabbitmq import RabbitMQRelation
 from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
 from paas_charm.smtp import SmtpRelation
@@ -155,27 +156,31 @@ def generate_db_env(
     return {}
 
 
-def generate_rabbitmq_env(
-    relation_data: "PaaSRabbitMQRelationData | None" = None,
-) -> dict[str, str]:
-    """Generate environment variable from RabbitMQ relation data.
+class SpringRabbitMQRelation(RabbitMQRelation):
+    """Modified `RabbitMQRelation` to produce environment vars for Spring framework."""
 
-    Args:
-        relation_data: The charm RabbitMQ integration relation data.
+    @staticmethod
+    def _generate_rabbitmq_env(
+        relation_data: "PaaSRabbitMQRelationData | None" = None,
+    ) -> dict[str, str]:
+        """Generate environment variable from RabbitMQ relation data.
 
-    Returns:
-        RabbitMQ environment mappings if RabbitMQ relation data is available, empty
-        dictionary otherwise.
-    """
-    if not relation_data:
-        return {}
-    return {
-        "spring.rabbitmq.virtual-host": relation_data.vhost,
-        "spring.rabbitmq.username": relation_data.username,
-        "spring.rabbitmq.password": relation_data.password,
-        "spring.rabbitmq.host": relation_data.hostname,
-        "spring.rabbitmq.port": str(relation_data.port),
-    }
+        Args:
+            relation_data: The charm RabbitMQ integration relation data.
+
+        Returns:
+            RabbitMQ environment mappings if RabbitMQ relation data is available, empty
+            dictionary otherwise.
+        """
+        if not relation_data:
+            return {}
+        return {
+            "spring.rabbitmq.virtual-host": relation_data.vhost,
+            "spring.rabbitmq.username": relation_data.username,
+            "spring.rabbitmq.password": relation_data.password,
+            "spring.rabbitmq.host": relation_data.hostname,
+            "spring.rabbitmq.port": str(relation_data.port),
+        }
 
 
 class SpringTracingRelation(TracingRelation):
@@ -440,13 +445,11 @@ class SpringBootApp(App):
 
     Attributes:
         generate_db_env: Maps database connection information to environment variables.
-        generate_rabbitmq_env: Maps RabbitMQ connection information to environment variables.
         generate_prometheus_env: Maps Prometheus connection information to environment variables.
         generate_oauth_env: Maps Oauth connection information to environment variables.
     """
 
     generate_db_env = staticmethod(generate_db_env)
-    generate_rabbitmq_env = staticmethod(generate_rabbitmq_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
 
@@ -489,6 +492,7 @@ class Charm(PaasCharm):
         SpringSamlRelation,
         SpringOpenSearchRelation,
         SpringOpenfgaRelation,
+        SpringRabbitMQRelation,
         SpringSmtpRelation,
         SpringTracingRelation,
     ]

@@ -219,7 +219,7 @@ def test_rabbitmq_integration_with_relation_data_empty(
     """
     arrange: relate RabbitMQ without connection data.
     act: reconcile the relation.
-    assert: the workload has no RabbitMQ environment values.
+    assert: the charm blocks until the provider shares the connection data.
     """
     relation = _relation("rabbitmq", {})
     base_state["relations"].append(relation)
@@ -229,7 +229,9 @@ def test_rabbitmq_integration_with_relation_data_empty(
         testing.State(**base_state),
     )
 
-    assert out.unit_status == testing.ActiveStatus()
+    assert out.unit_status == testing.BlockedStatus(
+        "RelationDataError: RabbitMQ relation data is not ready"
+    )
     environment = out.get_container(container_name).plan.services["flask"].environment
     assert not {key for key in environment if key.startswith("RABBITMQ_")}
 
@@ -280,7 +282,7 @@ def test_rabbitmq_remove_integration(
         pytest.param(
             [],
             ["mysql", "postgresql", "mongodb", "s3", "valkey", "saml", "rabbitmq"],
-            "missing integrations: mongodb, mysql, postgresql, rabbitmq, valkey, s3, saml",
+            "missing integrations: mongodb, mysql, postgresql, valkey, s3, saml, rabbitmq",
             id="all fail",
         ),
     ],

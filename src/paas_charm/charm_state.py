@@ -30,7 +30,6 @@ if typing.TYPE_CHECKING:  # pragma: nocover
     from paas_charm.databases import PaaSDatabaseRelationData, PaaSDatabaseRequires
     from paas_charm.http_proxy import PaaSHttpProxyRequirer
     from paas_charm.oauth import PaaSOAuthRelationData, PaaSOAuthRequirer
-    from paas_charm.rabbitmq import PaaSRabbitMQRelationData, RabbitMQRequires
 
 logger = logging.getLogger(__name__)
 
@@ -193,11 +192,6 @@ class CharmState:  # pylint: disable=too-many-instance-attributes
                     for db, db_requirer in integration_requirers.databases.items()
                     if (db_integration_data := db_requirer.to_relation_data())
                 },
-                rabbitmq=(
-                    integration_requirers.rabbitmq.get_relation_data()
-                    if integration_requirers.rabbitmq
-                    else None
-                ),
                 oauth=(
                     integration_requirers.oauth.to_relation_data()
                     if integration_requirers.oauth
@@ -324,14 +318,12 @@ class IntegrationRequirers:  # pylint: disable=too-many-instance-attributes
 
     Attrs:
         databases: PaaSDatabaseRequires collection.
-        rabbitmq: RabbitMQ requirer object.
         oauth: PaaSOAuthRequirer object.
         http_proxy: PaaSHttpProxyRequirer object.
         ingress: IngressPerAppRequirer object.
     """
 
     databases: dict[str, "PaaSDatabaseRequires"]
-    rabbitmq: "RabbitMQRequires | None" = None
     oauth: "PaaSOAuthRequirer | None" = None
     http_proxy: "PaaSHttpProxyRequirer | None" = None
     ingress: "IngressPerAppRequirer | None" = None
@@ -345,14 +337,12 @@ class IntegrationsState:  # pylint: disable=too-many-instance-attributes
 
     Attrs:
         databases_relation_data: Map from interface_name to the database relation data.
-        rabbitmq: RabbitMQ relation data.
         oauth: OAuth relation data.
         http_proxy: HTTP proxy relation data.
         ingress_url: Public URL published by the ingress relation.
     """
 
     databases_relation_data: dict[str, "PaaSDatabaseRelationData"] = field(default_factory=dict)
-    rabbitmq: "PaaSRabbitMQRelationData | None" = None
     oauth: "PaaSOAuthRelationData | None" = None
     http_proxy: "ProxyConfig | None" = None
     ingress_url: str | None = None
