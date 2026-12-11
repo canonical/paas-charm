@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/tmp/paas-charm/opensearch-ca.pem` in the workload container and passes its path in
   `OPENSEARCH_TLS_CA_FILE`, for clients that only accept a CA file, such as `opensearch-py`.
   `OPENSEARCH_TLS_CA` still holds the inline PEM chain.
+* fix: Order RabbitMQ units by unit number when building `RABBITMQ_CONNECT_STRINGS`, and
+  take `RABBITMQ_HOSTNAME` from the lowest-numbered unit, so unchanged relation data gives
+  the same environment variables on every reconciliation.
 * docs: Add a "Further reading" section with previous and next links to each
   Explanation page.
 * refactor: Move the OpenFGA relation to the custom relations framework. A built-in
