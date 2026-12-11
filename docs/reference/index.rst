@@ -75,7 +75,7 @@ web app deployment with Juju.
 Project features and changes
 ----------------------------
 
-The following pages provide more information about the 12-factor project.
+The following pages provide more information about the 12-factor app support.
 
 * :ref:`ref_supported_customization`: A list of customizable features in 12-factor app rocks and charms.
 * :ref:`changelog`: A list of notable changes in the ``paas-charm`` project.

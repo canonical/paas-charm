@@ -17,10 +17,10 @@ Manage a 12-factor app rock
 The Rockcraft documentation contains a set of how-to guides for managing
 a 12-factor app container image.
 
-* :ref:`Manage a 12-Factor app rock <rockcraft:how-to-manage-a-12-factor-app-rock>`
-   * :ref:`Set up a 12-Factor app rock <rockcraft:set-up-web-app-rock>`:
+* :ref:`Manage a 12-factor app rock <rockcraft:how-to-manage-a-12-factor-app-rock>`
+   * :ref:`Set up a 12-factor app rock <rockcraft:set-up-web-app-rock>`:
      Initialize and configure a rock using the 12-factor extensions.
-   * :ref:`Use a 12-Factor app rock <rockcraft:use-web-app-rock>`:
+   * :ref:`Use a 12-factor app rock <rockcraft:use-web-app-rock>`:
      Learn about the various ways you can use and update your rock.
 
 Manage a 12-factor app charm
@@ -66,12 +66,12 @@ The pages below describe general tasks related to managing a deployment:
 Contribute to the project
 -------------------------
 
-Below are step-by-step instructions for developing and contributing to the 12-factor app project.
+Below are step-by-step instructions for developing and contributing to the 12-factor app support.
 
 * :ref:`Add a new framework <how_to_add_new_framework>`: A guide that details the process for
-  contributing to the 12-factor project, Rockcraft, and Charmcraft.
+  contributing to the 12-factor app support, Rockcraft, and Charmcraft.
 * :ref:`Contribute <how_to_contribute>`: Recommended processes and practices for contributing
-  enhancements to the 12-factor project
+  enhancements to the 12-factor app support
 
 .. toctree::
    :hidden:

@@ -884,5 +884,5 @@ in a number of typical ways, but there is a lot more to explore:
 
         :external+juju:ref:`Juju | Reference <reference>`
     * - "Why...?", "So what?"
-      - :ref:`12-Factor app principles and support in Charmcraft
+      - :ref:`12-factor app principles and support in Charmcraft
         and Rockcraft <explanation>`

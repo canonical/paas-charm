@@ -13,7 +13,7 @@ configuration of web app frameworks.
 ------------------------
 
 The glue point of the 12-factor framework support in Rockcraft and Charmcraft is
-the `12-factor methodology <https://12factor.net/>`_. The 12-Factor methodology
+the `12-factor methodology <https://12factor.net/>`_. The 12-factor methodology
 is a set of best practices for building modern, scalable, and maintainable web
 applications. 
 

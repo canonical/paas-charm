@@ -21,7 +21,7 @@ import yaml
 #######################
 
 # Project name
-project = "12-Factor app support"
+project = "12-factor app support"
 
 # Author name; used in the default copyright statement in the page footer
 author = "Canonical Ltd."
@@ -155,7 +155,7 @@ rediraffe_dir_only = True
 # product docs.
 llms_txt_description = textwrap.dedent(
     """\
-    This is the documentation for 12-Factor app support, a library and set of extensions that natively support web application frameworks in Charmcraft and Rockcraft.
+    This is the documentation for 12-factor app support, a library and set of extensions that natively support web application frameworks in Charmcraft and Rockcraft.
     """
 )
 
