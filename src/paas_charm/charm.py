@@ -31,7 +31,7 @@ from paas_charm.exceptions import (
     CustomRelationError,
     RelationDataError,
 )
-from paas_charm.http_proxy import PaaSHttpProxyRequirer
+from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.oauth import PaaSOAuthRequirer
 from paas_charm.observability import Observability
 from paas_charm.openfga import OpenfgaRelation
@@ -88,6 +88,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         OpenfgaRelation,
         TracingRelation,
         RabbitMQRelation,
+        HttpProxyRelation,
     ]
 
     @property
@@ -141,8 +142,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self._secret_key = SecretKeyStorage(charm=self, label="app-secret-key")
         self._peers = Peers(charm=self)
         self._database_requirers = make_database_requirers(self, self.app.name)
-
-        self._http_proxy = self._init_http_proxy(requires)
 
         self._database_migration = DatabaseMigration(
             container=self.unit.get_container(self._workload_config.container_name),
@@ -217,7 +216,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 endpoints=template_endpoints(
                     requires=requires,
                     peers=self.framework.meta.peers,
-                    has_http_proxy=self._http_proxy is not None,
                     has_oauth=self._oauth is not None,
                     database_endpoints=self._database_requirers,
                     builtin_relations=self._template_relations,
@@ -236,32 +234,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             for relation in self._custom_relations
             if type(relation) in self.builtin_relations
         ]
-
-    def _init_http_proxy(
-        self, requires: dict[str, RelationMeta]
-    ) -> "PaaSHttpProxyRequirer | None":
-        """Initialize the http-proxy relation if its required.
-
-        Args:
-            requires: relation requires dictionary from metadata
-
-        Returns:
-            Returns the http-proxy relation or None
-        """
-        _http_proxy = None
-        if "http-proxy" in requires and requires["http-proxy"].interface_name == "http_proxy":
-            try:
-                _http_proxy = PaaSHttpProxyRequirer(self)
-                self.framework.observe(
-                    self.on["http-proxy"].relation_changed, self._reconcile_without_migrations
-                )
-            except NameError:
-                logger.exception(
-                    "Missing charm library,                               "
-                    "please run `charmcraft fetch-lib charms.squid_forward_proxy.v0.http_proxy`"
-                )
-
-        return _http_proxy
 
     def _init_ingresses(
         self, requires: dict[str, RelationMeta]
@@ -697,7 +669,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             integration_requirers=IntegrationRequirers(
                 databases=self._database_requirers,
                 oauth=self._oauth,
-                http_proxy=self._http_proxy,
                 ingress=self._ingress,
             ),
             custom_relations=self._custom_relations,

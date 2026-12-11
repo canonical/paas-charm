@@ -12,7 +12,6 @@ from unittest.mock import MagicMock
 
 import pytest
 import yaml
-from charms.squid_forward_proxy.v0.http_proxy import ProxyConfig
 from dpcharmlibs.interfaces import ValkeyResponseModel
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from ops import testing
@@ -24,6 +23,7 @@ from paas_charm import env_templates
 from paas_charm.app import App, WorkloadConfig
 from paas_charm.charm_state import CharmState, IntegrationsState
 from paas_charm.exceptions import InvalidRelationInterfaceError, PaasConfigError
+from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.paas_config import (
     CONFIG_FILE_NAME,
@@ -432,13 +432,13 @@ def test_charm_environment(context_factory, charm_root, django_base_state):
     assert env["POSTGRESQL_DB_USERNAME"] == "test-username"
 
 
-def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
-    """A built-in endpoint name alone does not bind a template schema."""
+def test_unbound_endpoint_has_no_schema(context_factory, flask_base_state):
+    """A declared endpoint without a built-in wrapper does not bind a template schema."""
     context = context_factory(
         FlaskCharm,
-        relation_interfaces={"http-proxy": "another_interface"},
+        requires={"custom": {"interface": "custom", "optional": True}},
         paas_config=PaasConfig(
-            env={"HTTP_HOST": "{{ relations['http-proxy'].hostname | default('off') }}"}
+            env={"HTTP_HOST": "{{ relations['custom'].hostname | default('off') }}"}
         ),
     )
     with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
@@ -450,6 +450,7 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
 @pytest.mark.parametrize(
     "endpoint, interface",
     [
+        pytest.param("http-proxy", "http_proxy", id="http-proxy"),
         pytest.param("openfga", "openfga", id="openfga"),
         pytest.param("rabbitmq", "rabbitmq", id="rabbitmq"),
         pytest.param("s3", "s3", id="s3"),
@@ -624,13 +625,18 @@ def test_template_namespaces(tmp_path):
         password="part/rest",
         hostnames=["mq2"],
     )
+    http_proxy = MagicMock(spec=HttpProxyRelation, relation_name="http-proxy")
+    http_proxy.template_fields.return_value = {
+        "http_proxy": "http://p:3128",
+        "https_proxy": "https://p:443",
+    }
+    http_proxy.gen_environment.return_value = {}
     state = CharmState(
         framework="test",
         is_secret_key_ready=True,
         secret_key="key",
         app_name="test-app",
         integrations=IntegrationsState(
-            http_proxy=ProxyConfig(http_proxy="http://p:3128", https_proxy="https://p:443"),
             oauth=PaaSOAuthRelationData(
                 client_id="id",
                 client_secret="secret",
@@ -645,7 +651,7 @@ def test_template_namespaces(tmp_path):
                 user_name_attribute="sub",
             ),
         ),
-        template_relations=[s3, tracing, rabbitmq],
+        template_relations=[s3, tracing, rabbitmq, http_proxy],
         custom_relations=[rabbitmq],
         oauth_config=OAuthRelationConfig(redirect_path="/auth/callback"),
         env_templates={
