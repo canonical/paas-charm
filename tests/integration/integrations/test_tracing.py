@@ -9,7 +9,11 @@ import jubilant
 import pytest
 import requests
 
-from tests.integration.helpers import fetch_container_json_logs, get_traces_patiently
+from tests.integration.helpers import (
+    fetch_container_json_logs,
+    get_traces_patiently,
+    wait_for_workload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +58,8 @@ def test_workload_tracing(
     unit_ip = status.apps[app.name].units[app.name + "/0"].address
     tempo_host = status.apps[tempo_app].units[tempo_app + "/0"].address
 
+    # A relation change restarts the workload, so it can be briefly unreachable here.
+    wait_for_workload(f"http://{unit_ip}:{port}", session=session_with_retry, timeout=5)
     for _ in range(5):
         response = session_with_retry.get(f"http://{unit_ip}:{port}", timeout=5)
         assert response.status_code == 200
