@@ -14,6 +14,11 @@ from tests.integration.types import App
 @pytest.mark.parametrize(
     "app_fixture, port",
     [
+        ("flask_app", 8000),
+        ("django_app", 8000),
+        ("fastapi_app", 8000),
+        ("go_app", 8080),
+        ("expressjs_app", 8080),
         ("spring_boot_app", 8080),
     ],
 )

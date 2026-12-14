@@ -385,13 +385,15 @@ Incomplete built-in relations block the charm
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A built-in integration migrated to the custom relations framework (``valkey``,
-``s3``, ``saml``, ``smtp``, ``openfga``, ``tracing`` and ``rabbitmq``) now blocks
-the unit while the relation exists but the provider has not shared usable data.
+``s3``, ``saml``, ``smtp``, ``openfga``, ``tracing``, ``rabbitmq`` and
+``http-proxy``) now blocks the unit while the relation exists but the provider has
+not shared usable data.
 The status reports a ``RelationDataError`` naming the integration and its data as
 not ready, and the workload does not receive the integration environment variables
-until the data is available. Previously the charm started as active without those
-variables. Deployments that relate to a provider with incomplete data must either
-wait for the provider to publish its data or remove the relation. Absent required
+until the data is available. Previously the charm either started as active without
+those variables or reported a generic relation error. Deployments that relate to a
+provider with incomplete data must either wait for the provider to publish its data
+or remove the relation. Absent required
 endpoints continue to block with a missing integration status.
 (`Pull request #439 <https://github.com/canonical/paas-charm/pull/439>`_)
 

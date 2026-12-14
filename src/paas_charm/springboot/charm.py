@@ -16,6 +16,7 @@ from paas_charm.app import App, WorkloadConfig
 from paas_charm.app import generate_db_env as base_generate_db_env
 from paas_charm.charm import PaasCharm
 from paas_charm.framework import FrameworkConfig
+from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
 from paas_charm.rabbitmq import RabbitMQRelation
@@ -495,6 +496,7 @@ class Charm(PaasCharm):
         SpringRabbitMQRelation,
         SpringSmtpRelation,
         SpringTracingRelation,
+        HttpProxyRelation,
     ]
     paas_config_framework_fields = {
         "server_port": "port",
