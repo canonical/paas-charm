@@ -5,12 +5,11 @@
 
 import logging
 from collections.abc import Collection, Mapping
-from dataclasses import asdict, fields
+from dataclasses import fields
 from typing import Any
 
 from charmlibs.interfaces.openfga import OpenfgaProviderAppData
 from charmlibs.interfaces.smtp import SmtpRelationData
-from charms.squid_forward_proxy.v0.http_proxy import ProxyConfig
 from dpcharmlibs.interfaces import ValkeyResponseModel
 from ops import RelationMeta
 
@@ -18,15 +17,12 @@ from paas_charm import env_templates
 from paas_charm.charm_state import CharmState
 from paas_charm.databases import PaaSDatabaseRelationData
 from paas_charm.exceptions import CharmConfigInvalidError
+from paas_charm.http_proxy import HttpProxyRelation, http_proxy_template_fields
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.paas_config import OAuthRelationConfig
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData, rabbitmq_fields
-from paas_charm.relation_fields import (
-    DatabaseURLFields,
-    RabbitMQURLFields,
-    database_fields,
-)
+from paas_charm.rabbitmq import RabbitMQRelation, rabbitmq_template_fields
+from paas_charm.relation_fields import DatabaseURLFields, database_fields
 from paas_charm.relations import CustomRelation
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
@@ -42,8 +38,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     *,
     requires: Mapping[str, RelationMeta],
     peers: Mapping[str, RelationMeta],
-    has_rabbitmq: bool,
-    has_http_proxy: bool,
     has_oauth: bool,
     database_endpoints: Collection[str],
     builtin_relations: Collection[CustomRelation],
@@ -53,8 +47,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     Args:
         requires: Declared requires relations from charm metadata.
         peers: Declared peer relations from charm metadata.
-        has_rabbitmq: Whether the built-in RabbitMQ requirer is bound.
-        has_http_proxy: Whether the built-in http-proxy requirer is bound.
         has_oauth: Whether the built-in OAuth requirer is bound.
         database_endpoints: Bound built-in database endpoint names.
         builtin_relations: Active built-in wrapper relations eligible for templates.
@@ -64,12 +56,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     """
     db_fields = {f.name for f in fields(DatabaseURLFields)}
     result: dict[str, set[str]] = {name: set() for name in requires}
-    if has_rabbitmq:
-        result["rabbitmq"] = set(PaaSRabbitMQRelationData.model_fields) | {
-            f.name for f in fields(RabbitMQURLFields)
-        }
-    if has_http_proxy:
-        result["http-proxy"] = {f.name for f in fields(ProxyConfig)}
     if "ingress" in requires and requires["ingress"].interface_name == "ingress":
         result["ingress"] = {"url"}
     if "peers" in peers:
@@ -86,6 +72,8 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         SmtpRelation: set(SmtpRelationData.model_fields),
         OpenfgaRelation: set(OpenfgaProviderAppData.model_fields),
         TracingRelation: set(PaaSTracingRelationData.model_fields),
+        RabbitMQRelation: rabbitmq_template_fields(),
+        HttpProxyRelation: http_proxy_template_fields(),
     }
     for relation in builtin_relations:
         result[relation.relation_name] = next(
@@ -165,13 +153,6 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
         endpoint: {**env_templates.model_fields(db_data), **database_fields(db_data.uris)}
         for endpoint, db_data in integrations.databases_relation_data.items()
     }
-    if integrations.rabbitmq:
-        relations["rabbitmq"] = {
-            **env_templates.model_fields(integrations.rabbitmq),
-            **rabbitmq_fields(integrations.rabbitmq),
-        }
-    if proxy := integrations.http_proxy:
-        relations["http-proxy"] = asdict(proxy)
     for endpoint, key, value in (
         ("ingress", "url", integrations.ingress_url),
         ("peers", "fqdns", charm_state.peer_fqdns),
@@ -188,7 +169,9 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
         if isinstance(
             relation,
             (
+                HttpProxyRelation,
                 OpenfgaRelation,
+                RabbitMQRelation,
                 S3Relation,
                 SamlRelation,
                 SmtpRelation,

@@ -73,17 +73,6 @@ class DatabaseURLFields(URLFields):
     name: str | None
 
 
-@dataclass(kw_only=True)
-class RabbitMQURLFields(URLFields):
-    """URL components for a RabbitMQ connection.
-
-    Attrs:
-        connect_strings: Comma-separated broker URLs, if supplied.
-    """
-
-    connect_strings: str | None
-
-
 def url_fields(url: str) -> URLFields:
     """Parse a connection string.
 
