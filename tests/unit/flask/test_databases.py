@@ -9,7 +9,7 @@ import pytest
 from ops import testing
 
 from paas_charm.charm import PaasCharm
-from paas_charm.databases import PaaSDatabaseRelationData, PaaSDatabaseRequires
+from paas_charm.databases import DatabaseRelation, PaaSDatabaseRelationData, PaaSDatabaseRequires
 
 DATABASE_GET_URI_TEST_PARAMS = [
     (
@@ -181,7 +181,12 @@ def test_paas_database_requires_to_relation_data(
     state = testing.State(**base_state)
     with flask_context(flask_context.on.config_changed(), state) as manager:
         charm: PaasCharm = manager.charm
-        db_requires: PaaSDatabaseRequires = charm._database_requirers[database]
+        db_requires: PaaSDatabaseRequires = next(
+            relation._requirer
+            for relation in charm._custom_relations
+            if isinstance(relation, DatabaseRelation) and relation.relation_name == database
+        )
+        assert db_requires is not None
         monkeypatch.setattr(
             db_requires,
             "fetch_relation_data",

@@ -6,8 +6,7 @@
 import pytest
 from charms.saml_integrator.v0.saml import SamlEndpoint
 
-from paas_charm.app import generate_db_env
-from paas_charm.databases import PaaSDatabaseRelationData
+from paas_charm.databases import DatabaseRelation, PaaSDatabaseRelationData
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
@@ -84,10 +83,10 @@ from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
 def test_database_environ_mapper_generate_env(db_name, relation_data, expected_env):
     """
     arrange: given database relation data.
-    act: when generate_db_env method is called.
+    act: when DatabaseRelation._generate_db_env is called.
     assert: expected environment variables are generated.
     """
-    assert generate_db_env(db_name, relation_data) == expected_env
+    assert DatabaseRelation._generate_db_env(db_name, relation_data) == expected_env
 
 
 @pytest.mark.parametrize(

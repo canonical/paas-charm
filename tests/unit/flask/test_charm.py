@@ -282,7 +282,7 @@ def test_rabbitmq_remove_integration(
         pytest.param(
             [],
             ["mysql", "postgresql", "mongodb", "s3", "valkey", "saml", "rabbitmq"],
-            "missing integrations: mongodb, mysql, postgresql, valkey, s3, saml, rabbitmq",
+            "missing integrations: valkey, s3, saml, rabbitmq, mongodb, mysql, postgresql",
             id="all fail",
         ),
     ],

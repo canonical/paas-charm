@@ -12,12 +12,9 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from paas_charm.charm_state import (
     CharmState,
     IntegrationRequirers,
-    RelationDataError,
     framework_config_option_fields,
 )
 from paas_charm.flask.charm import FlaskConfig
-from paas_charm.s3 import InvalidS3RelationDataError
-from paas_charm.valkey import InvalidValkeyRelationDataError
 
 PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent.parent
 
@@ -76,38 +73,6 @@ def test_framework_alias_choice_priority(names, expected):
 
 
 @pytest.mark.parametrize(
-    "error",
-    [
-        pytest.param(
-            InvalidValkeyRelationDataError("Invalid Valkey relation data"),
-            id="Invalid Valkey relation data",
-        ),
-        pytest.param(
-            InvalidS3RelationDataError("Invalid S3 relation data"),
-            id="Invalid S3 relation data",
-        ),
-    ],
-)
-def test_charm_state_integration_state_build_error(error):
-    """Test invalid relation data errors."""
-    database_mock = MagicMock()
-    database_mock.to_relation_data.side_effect = error
-    with pytest.raises(RelationDataError):
-        CharmState.from_charm(
-            charm_dir=f"{PROJECT_ROOT}/examples/flask/charm",
-            config=MagicMock(),
-            framework="test",
-            framework_config=FlaskConfig(),
-            secret_key=MagicMock(),
-            peers=MagicMock(),
-            integration_requirers=IntegrationRequirers(
-                databases={"postgresql": database_mock},
-            ),
-            base_url="http://test-base-url",
-        )
-
-
-@pytest.mark.parametrize(
     "option, field", [("user-option", "user_option"), ("public_option", "public_option")]
 )
 def test_required_framework_alias_is_not_user_config(tmp_path, option, field):
@@ -132,7 +97,7 @@ def test_required_framework_alias_is_not_user_config(tmp_path, option, field):
         framework_config=ExtendedFlaskConfig(**{"public-option": "configured"}),
         secret_key=MagicMock(is_ready=False),
         peers=MagicMock(is_related=False),
-        integration_requirers=IntegrationRequirers(databases={}),
+        integration_requirers=IntegrationRequirers(),
     )
     assert state.framework_config["internal_name"] == "configured"
     assert state.user_defined_config == {field: "ordinary"}

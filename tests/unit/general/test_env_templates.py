@@ -37,7 +37,11 @@ from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.springboot.charm import SpringBootApp, SpringValkeyRelation
 from paas_charm.tracing import PaaSTracingRelationData, TracingRelation
 from paas_charm.valkey import ValkeyRelation
-from tests.unit.flask.constants import OPENFGA_RELATION_DATA_EXAMPLE, SMTP_RELATION_DATA_EXAMPLE
+from tests.unit.flask.constants import (
+    INTEGRATIONS_RELATION_DATA,
+    OPENFGA_RELATION_DATA_EXAMPLE,
+    SMTP_RELATION_DATA_EXAMPLE,
+)
 
 
 @pytest.mark.parametrize(
@@ -605,6 +609,58 @@ def test_openfga_template_fields(context_factory, flask_base_state):
     env_related = out_related.get_container("app").plan.services["flask"].environment
     assert env_related["FGA_STORE"] == OPENFGA_RELATION_DATA_EXAMPLE["store_id"]
     assert env_related["FGA_STORE_DEFAULT"] == OPENFGA_RELATION_DATA_EXAMPLE["store_id"]
+
+
+def test_related_database_without_data_blocks_charm(context_factory, flask_base_state):
+    """A related database whose provider shared no data blocks the unit."""
+    context = context_factory(FlaskCharm)
+    postgresql = testing.Relation(
+        endpoint="postgresql",
+        interface="postgresql_client",
+        remote_app_data={},
+    )
+    state = testing.State(
+        **{**flask_base_state, "relations": [*flask_base_state["relations"], postgresql]}
+    )
+    out = context.run(context.on.config_changed(), state)
+    assert out.unit_status == testing.BlockedStatus(
+        "RelationDataError: postgresql relation data is not ready"
+    )
+
+
+def test_database_template_fields(context_factory, flask_base_state):
+    """Render relations.postgresql fields from the built-in database relation."""
+    context = context_factory(
+        FlaskCharm,
+        paas_config=PaasConfig(
+            env={
+                "DB_HOST": "{{ relations.postgresql.hostname }}",
+                "DB_NAME": "{{ relations.postgresql.name }}",
+                "DB_HOST_DEFAULT": "{{ relations.postgresql.hostname | default('unset') }}",
+            }
+        ),
+    )
+    out_absent = context.run(context.on.config_changed(), testing.State(**flask_base_state))
+    env_absent = out_absent.get_container("app").plan.services["flask"].environment
+    assert "DB_HOST" not in env_absent
+    assert env_absent["DB_HOST_DEFAULT"] == "unset"
+
+    postgresql = testing.Relation(
+        endpoint="postgresql",
+        interface="postgresql_client",
+        remote_app_data=INTEGRATIONS_RELATION_DATA["postgresql"]["app_data"],
+    )
+    state = testing.State(
+        **{**flask_base_state, "relations": [*flask_base_state["relations"], postgresql]}
+    )
+    out_related = context.run(context.on.relation_changed(postgresql), state)
+    env_related = out_related.get_container("app").plan.services["flask"].environment
+    assert env_related["DB_HOST"] == "test-postgresql"
+    assert env_related["DB_NAME"] == "test-database"
+    assert env_related["DB_HOST_DEFAULT"] == "test-postgresql"
+    assert env_related["POSTGRESQL_DB_CONNECT_STRING"] == (
+        "postgresql://test-username:test-password@test-postgresql:5432/test-database"
+    )
 
 
 def test_template_namespaces(tmp_path):

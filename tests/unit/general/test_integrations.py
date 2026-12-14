@@ -30,7 +30,7 @@ from paas_charm._gunicorn.workload_config import create_workload_config
 from paas_charm._gunicorn.wsgi_app import WsgiApp
 from paas_charm.app import App
 from paas_charm.charm_state import CharmState, IntegrationsState
-from paas_charm.databases import PaaSDatabaseRelationData
+from paas_charm.databases import DatabaseRelation, PaaSDatabaseRelationData
 from paas_charm.exceptions import CharmConfigInvalidError, RelationDataError
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
 from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
@@ -179,16 +179,15 @@ def _test_integrations_env_parameters():
 
 
 @pytest.mark.parametrize(
-    "integrations, expected_env",
+    "relation_env, expected_env",
     [
         pytest.param(
-            IntegrationsState(
-                databases_relation_data={
-                    "postgresql": PaaSDatabaseRelationData(
-                        uris="postgresql://testingusername:testingpassword@netlocation.test:5432/"
-                        "testingdbname?parameter=testparam"
-                    )
-                }
+            DatabaseRelation._generate_db_env(
+                "postgresql",
+                PaaSDatabaseRelationData(
+                    uris="postgresql://testingusername:testingpassword@netlocation.test:5432/"
+                    "testingdbname?parameter=testparam"
+                ),
             ),
             {
                 "POSTGRESQL_DB_CONNECT_STRING": "postgresql://testingusername:testingpassword@netlocation.test:5432/testingdbname?parameter=testparam",
@@ -207,10 +206,9 @@ def _test_integrations_env_parameters():
             id="Postgres (Full DSN)",
         ),
         pytest.param(
-            IntegrationsState(
-                databases_relation_data={
-                    "postgresql": PaaSDatabaseRelationData(uris="postgresql://netlocation.test")
-                }
+            DatabaseRelation._generate_db_env(
+                "postgresql",
+                PaaSDatabaseRelationData(uris="postgresql://netlocation.test"),
             ),
             {
                 "POSTGRESQL_DB_CONNECT_STRING": "postgresql://netlocation.test",
@@ -225,36 +223,34 @@ def _test_integrations_env_parameters():
             id="Postgres (Minimum DSN)",
         ),
         pytest.param(
-            IntegrationsState(
-                databases_relation_data={
-                    "msyql": PaaSDatabaseRelationData(
-                        uris="mysql://testingusername:testingpassword@localhost:3306/testingdbname"
-                    )
-                }
+            DatabaseRelation._generate_db_env(
+                "mysql",
+                PaaSDatabaseRelationData(
+                    uris="mysql://testingusername:testingpassword@localhost:3306/testingdbname"
+                ),
             ),
             {
-                "MSYQL_DB_CONNECT_STRING": "mysql://testingusername:testingpassword@localhost:3306/testingdbname",
-                "MSYQL_DB_FRAGMENT": "",
-                "MSYQL_DB_HOSTNAME": "localhost",
-                "MSYQL_DB_NAME": "testingdbname",
-                "MSYQL_DB_NETLOC": "testingusername:testingpassword@localhost:3306",
-                "MSYQL_DB_PARAMS": "",
-                "MSYQL_DB_PASSWORD": "testingpassword",
-                "MSYQL_DB_PATH": "/testingdbname",
-                "MSYQL_DB_PORT": "3306",
-                "MSYQL_DB_QUERY": "",
-                "MSYQL_DB_SCHEME": "mysql",
-                "MSYQL_DB_USERNAME": "testingusername",
+                "MYSQL_DB_CONNECT_STRING": "mysql://testingusername:testingpassword@localhost:3306/testingdbname",
+                "MYSQL_DB_FRAGMENT": "",
+                "MYSQL_DB_HOSTNAME": "localhost",
+                "MYSQL_DB_NAME": "testingdbname",
+                "MYSQL_DB_NETLOC": "testingusername:testingpassword@localhost:3306",
+                "MYSQL_DB_PARAMS": "",
+                "MYSQL_DB_PASSWORD": "testingpassword",
+                "MYSQL_DB_PATH": "/testingdbname",
+                "MYSQL_DB_PORT": "3306",
+                "MYSQL_DB_QUERY": "",
+                "MYSQL_DB_SCHEME": "mysql",
+                "MYSQL_DB_USERNAME": "testingusername",
             },
             id="MySQL",
         ),
         pytest.param(
-            IntegrationsState(
-                databases_relation_data={
-                    "mongodb": PaaSDatabaseRelationData(
-                        uris="mongodb+srv://testinguser:testingpassword@cluster0.example.mongodb.net/?retryWrites=true&w=majority"
-                    )
-                }
+            DatabaseRelation._generate_db_env(
+                "mongodb",
+                PaaSDatabaseRelationData(
+                    uris="mongodb+srv://testinguser:testingpassword@cluster0.example.mongodb.net/?retryWrites=true&w=majority"
+                ),
             ),
             {
                 "MONGODB_DB_CONNECT_STRING": "mongodb+srv://testinguser:testingpassword@cluster0.example.mongodb.net/?retryWrites=true&w=majority",
@@ -271,30 +267,6 @@ def _test_integrations_env_parameters():
             },
             id="MongoDB",
         ),
-    ],
-)
-def test_generate_integration_environments(
-    integrations: IntegrationsState, expected_env: dict[str, str]
-):
-    """
-    arrange: given integration state.
-    act: when _generate_integration_environments is called.
-    assert: expected environment variables are populated.
-    """
-    charm_state = MagicMock()
-    charm_state.integrations = integrations
-    app = App(
-        container=MagicMock(),
-        charm_state=charm_state,
-        workload_config=MagicMock(),
-        database_migration=MagicMock(),
-    )
-    assert app._generate_integration_environments() == expected_env
-
-
-@pytest.mark.parametrize(
-    "relation_env, expected_env",
-    [
         pytest.param(
             ValkeyRelation._generate_valkey_env(
                 ValkeyResponseModel(
