@@ -8,5 +8,6 @@ opentelemetry-instrumentation==0.63b1
 opentelemetry-instrumentation-wsgi==0.63b1
 opentelemetry-sdk==1.42.1
 openfga_sdk==0.10.3
+opensearch-py==3.2.0
 Authlib==1.7.2
 requests==2.34.2

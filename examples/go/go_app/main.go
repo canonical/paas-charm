@@ -40,6 +40,9 @@ import (
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/gothic"
 	"github.com/markbates/goth/providers/openidConnect"
+
+	"github.com/opensearch-project/opensearch-go/v4"
+	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
 )
 
 // OIDC-specific constants for the session store
@@ -47,6 +50,9 @@ const (
 	maxAge      = 86400 * 30 // 30 days
 	SessionName = "_user_session"
 )
+
+// The relation asks the provider for the index, but the sample app decides it itself.
+const opensearchIndex = "go-k8s"
 
 // Config holds all application configuration, read once from the environment.
 type Config struct {
@@ -107,6 +113,11 @@ type mainHandler struct {
 	service service.Service
 	config  Config
 	store   sessions.Store
+
+	opensearchEndpoints string
+	opensearchUsername  string
+	opensearchPassword  string
+	opensearchTLSCA     string
 }
 
 // serveHelloWorld now acts as the main landing page with a login link.
@@ -396,6 +407,62 @@ func (h *mainHandler) serveRabbitMQ(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "RabbitMQ Connection SUCCESS")
 }
 
+// openSearchClient builds a client from the relation data, so that the app starts without it.
+func (h *mainHandler) openSearchClient() (*opensearchapi.Client, error) {
+	if h.opensearchEndpoints == "" {
+		return nil, errors.New("OPENSEARCH_ENDPOINTS not set")
+	}
+	var addresses []string
+	for _, endpoint := range strings.Split(h.opensearchEndpoints, ",") {
+		addresses = append(addresses, "https://"+strings.TrimSpace(endpoint))
+	}
+	return opensearchapi.NewClient(opensearchapi.Config{
+		Client: opensearch.Config{
+			Addresses: addresses,
+			Username:  h.opensearchUsername,
+			Password:  h.opensearchPassword,
+			CACert:    []byte(h.opensearchTLSCA),
+		},
+	})
+}
+
+// checkOpenSearchStatus creates the index if it's missing and counts its documents.
+func (h *mainHandler) checkOpenSearchStatus(ctx context.Context) error {
+	client, err := h.openSearchClient()
+	if err != nil {
+		return err
+	}
+
+	resp, err := client.Indices.Exists(ctx, opensearchapi.IndicesExistsReq{Indices: []string{opensearchIndex}})
+	if err != nil {
+		if resp == nil || resp.StatusCode != http.StatusNotFound {
+			return fmt.Errorf("failed to check index %s: %w", opensearchIndex, err)
+		}
+		_, err := client.Indices.Create(ctx, opensearchapi.IndicesCreateReq{Index: opensearchIndex})
+		if err != nil {
+			// Another unit may have created the index at the same time.
+			if _, existsErr := client.Indices.Exists(ctx, opensearchapi.IndicesExistsReq{Indices: []string{opensearchIndex}}); existsErr != nil {
+				return fmt.Errorf("failed to create index %s: %w", opensearchIndex, err)
+			}
+		}
+	}
+
+	if _, err := client.Indices.Count(ctx, &opensearchapi.IndicesCountReq{Indices: []string{opensearchIndex}}); err != nil {
+		return fmt.Errorf("failed to count documents in index %s: %w", opensearchIndex, err)
+	}
+	return nil
+}
+
+func (h *mainHandler) serveOpenSearch(w http.ResponseWriter, r *http.Request) {
+	if err := h.checkOpenSearchStatus(r.Context()); err != nil {
+		log.Printf("OpenSearch Error: %v", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprint(w, "FAILURE")
+		return
+	}
+	fmt.Fprint(w, "SUCCESS")
+}
+
 func (h *mainHandler) RabbitMQSend(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -560,7 +627,11 @@ func main() {
 			RabbitMQURL:   rabbitmqURL,
 			RabbitMQURLS:  rabbitmqURLS,
 		},
-		config: config,
+		config:              config,
+		opensearchEndpoints: os.Getenv("OPENSEARCH_ENDPOINTS"),
+		opensearchUsername:  os.Getenv("OPENSEARCH_USERNAME"),
+		opensearchPassword:  os.Getenv("OPENSEARCH_PASSWORD"),
+		opensearchTLSCA:     os.Getenv("OPENSEARCH_TLS_CA"),
 	}
 	mux.HandleFunc("/{$}", mainHandler.serveHelloWorld)
 	mux.HandleFunc("/send_mail", mainHandler.serveMail)
@@ -572,6 +643,7 @@ func main() {
 	mux.HandleFunc("/rabbitmq/receive", mainHandler.RabbitMQReceive)
 	mux.HandleFunc("/rabbitmq/send_ha", mainHandler.RabbitMQSendHA)
 	mux.HandleFunc("/rabbitmq/receive_ha", mainHandler.RabbitMQReceiveHA)
+	mux.HandleFunc("/opensearch/status", mainHandler.serveOpenSearch)
 
 	mainHandler.registerOIDC(mux)
 

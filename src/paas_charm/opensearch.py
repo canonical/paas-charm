@@ -4,6 +4,7 @@
 """Provide the built-in relation for the opensearch_client interface."""
 
 import logging
+import pathlib
 
 import ops
 from charms.data_platform_libs.v0.data_interfaces import OpenSearchRequires
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 OPENSEARCH_RELATION_NAME = "opensearch"
 OPENSEARCH_INDEX_PLACEHOLDER = "placeholder"
+OPENSEARCH_TLS_CA_PATH = pathlib.Path("/tmp/paas-charm/opensearch-ca.pem")  # nosec: B108
 
 
 class PaaSOpenSearchRelationData(BaseModel):
@@ -108,12 +110,31 @@ class OpenSearchRelation(CustomRelation):
             raise RelationDataError("OpenSearch relation data is not ready", self.relation_name)
 
     def gen_environment(self) -> dict[str, str]:
-        """Return workload environment variables for this relation.
+        """Return workload environment variables for this relation and sync the CA file.
 
         Returns:
             A mapping of environment variable names to values.
         """
-        return self._generate_opensearch_env(self._relation_data())
+        relation_data = self._relation_data()
+        # pylint: disable-next=fixme
+        # TODO: This needs to be moved into side effect hooks when they are implemented.
+        self._sync_tls_ca_file(relation_data.tls_ca if relation_data else None)
+        return self._generate_opensearch_env(relation_data)
+
+    def _sync_tls_ca_file(self, tls_ca: str | None) -> None:
+        """Write the CA chain to the workload container, or remove it when there is none.
+
+        Args:
+            tls_ca: The PEM-encoded CA chain shared by the provider.
+        """
+        container = self.charm.unit.get_container(self.context.container_name)
+        try:
+            if tls_ca:
+                container.push(OPENSEARCH_TLS_CA_PATH, tls_ca, make_dirs=True)
+            elif container.exists(OPENSEARCH_TLS_CA_PATH):
+                container.remove_path(OPENSEARCH_TLS_CA_PATH)
+        except (ops.pebble.ConnectionError, ops.pebble.PathError):
+            logger.warning("Cannot sync the OpenSearch CA file", exc_info=True)
 
     def _relation_data(self) -> PaaSOpenSearchRelationData | None:
         """Return the provider's connection details, or None until it has shared them.
@@ -174,6 +195,7 @@ class OpenSearchRelation(CustomRelation):
                 ("OPENSEARCH_INDEX", relation_data.index),
                 ("OPENSEARCH_VERSION", relation_data.version),
                 ("OPENSEARCH_TLS_CA", relation_data.tls_ca),
+                ("OPENSEARCH_TLS_CA_FILE", str(OPENSEARCH_TLS_CA_PATH)),
             )
             if v is not None
         }
