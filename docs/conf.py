@@ -157,7 +157,7 @@ llms_txt_description = textwrap.dedent(
 # "mermaid" is unaddressed upstream and will still need suppressing.
 # "PassthroughTextElement" is emitted by sphinx-design titles (e.g. grid-item-card)
 # and is likewise unhandled by the markdown builder.
-llms_txt_suppress_unknown_node_warnings = ["meta", "mermaid", "PassthroughTextElement"]
+llms_txt_suppress_unknown_node_warnings = ["meta", "mermaid", "PassthroughTextElement", "caption"]
 
 # Generates an llms-full.txt file containing the content of all pages
 llms_txt_full_build = True
