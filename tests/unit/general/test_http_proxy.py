@@ -3,10 +3,10 @@
 
 """Charm unit tests for the http-proxy relation."""
 
+import json
 import pathlib
 
 import pytest
-from charms.squid_forward_proxy.v0.http_proxy import ProxyConfig
 from ops import testing
 
 from examples.django.charm.src.charm import DjangoCharm
@@ -16,7 +16,39 @@ from examples.flask.charm.src.charm import FlaskCharm
 from examples.go.charm.src.charm import GoCharm
 from examples.springboot.charm.src.charm import SpringBootCharm
 from paas_charm.app import App, WorkloadConfig
-from paas_charm.charm_state import CharmState, IntegrationsState
+from paas_charm.charm_state import CharmState
+
+HTTP_PROXY_URL = "http://squid.internal:3128"
+REQUIRER_ID = "3fa2b8f4-2d4c-4b7a-9a3e-2f6f0c1d3b5a"
+
+
+def _http_proxy_relation() -> testing.Relation:
+    """Return a related http-proxy relation with a ready proxy response.
+
+    Returns:
+        A relation carrying the request the charm publishes on relation-joined and the
+        ready response a proxy provider publishes.
+    """
+    return testing.Relation(
+        endpoint="http-proxy",
+        interface="http_proxy",
+        local_app_data={
+            "requests": json.dumps([{"requirer": REQUIRER_ID, "domains": [], "auth": []}])
+        },
+        remote_app_data={
+            "responses": json.dumps(
+                [
+                    {
+                        "requirer": REQUIRER_ID,
+                        "status": "ready",
+                        "auth": "none",
+                        "http_proxy": HTTP_PROXY_URL,
+                        "https_proxy": HTTP_PROXY_URL,
+                    }
+                ]
+            )
+        },
+    )
 
 
 @pytest.mark.parametrize(
@@ -30,76 +62,22 @@ from paas_charm.charm_state import CharmState, IntegrationsState
         pytest.param("expressjs", "expressjs_container_mock", id="expressjs"),
     ],
 )
-@pytest.mark.parametrize(
-    "set_env, integrations, expected",
-    [
-        pytest.param(
-            {
-                "JUJU_CHARM_HTTP_PROXY": "http://proxy.test",
-                "JUJU_CHARM_HTTPS_PROXY": "http://proxy.test",
-                "JUJU_CHARM_NO_PROXY": "127.0.0.1,localhost,::1",
-            },
-            None,
-            {
-                "APP_SECRET_KEY": "foobar",
-                "APP_BASE_URL": "https://paas.example.com",
-                "METRICS_PORT": "8080",
-                "METRICS_PATH": "/metrics",
-                "HTTP_PROXY": "http://proxy.test",
-                "HTTPS_PROXY": "http://proxy.test",
-                "NO_PROXY": "127.0.0.1,localhost,::1",
-                "http_proxy": "http://proxy.test",
-                "https_proxy": "http://proxy.test",
-                "no_proxy": "127.0.0.1,localhost,::1",
-            },
-            id="no http proxy relation",
-        ),
-        pytest.param(
-            {
-                "JUJU_CHARM_HTTP_PROXY": "http://proxy.test",
-                "JUJU_CHARM_HTTPS_PROXY": "http://proxy.test",
-                "JUJU_CHARM_NO_PROXY": "127.0.0.1,localhost,::1",
-            },
-            IntegrationsState(
-                http_proxy=ProxyConfig(
-                    http_proxy="http://squid.internal:3128",
-                    https_proxy="http://squid.internal:3128",
-                )
-            ),
-            {
-                "APP_SECRET_KEY": "foobar",
-                "APP_BASE_URL": "https://paas.example.com",
-                "METRICS_PORT": "8080",
-                "METRICS_PATH": "/metrics",
-                "HTTP_PROXY": "http://squid.internal:3128",
-                "HTTPS_PROXY": "http://squid.internal:3128",
-                "NO_PROXY": "127.0.0.1,localhost,::1",
-                "http_proxy": "http://squid.internal:3128",
-                "https_proxy": "http://squid.internal:3128",
-                "no_proxy": "127.0.0.1,localhost,::1",
-            },
-            id="with http proxy relation",
-        ),
-    ],
-)
-def test_http_proxy(
+def test_http_proxy_from_juju_environment(
     request,
     monkeypatch,
     framework_name,
     container_fixture_name,
-    set_env,
-    integrations,
-    expected,
     database_migration_mock,
 ):
     """
-    arrange: set juju charm generic app with and without http-proxy relation.
+    arrange: set juju charm http proxy related environment variables.
     act: generate an environment.
     assert: environment generated should contain proper proxy environment variables.
     """
     container_mock = request.getfixturevalue(container_fixture_name)
-    for set_env_name, set_env_value in set_env.items():
-        monkeypatch.setenv(set_env_name, set_env_value)
+    monkeypatch.setenv("JUJU_CHARM_HTTP_PROXY", "http://proxy.test")
+    monkeypatch.setenv("JUJU_CHARM_HTTPS_PROXY", "http://proxy.test")
+    monkeypatch.setenv("JUJU_CHARM_NO_PROXY", "127.0.0.1,localhost,::1")
 
     base_dir = pathlib.Path("/app")
     workload_config = WorkloadConfig(
@@ -120,7 +98,6 @@ def test_http_proxy(
         framework_config={},
         base_url="https://paas.example.com",
         user_defined_config={},
-        integrations=integrations,
     )
 
     app = App(
@@ -131,7 +108,64 @@ def test_http_proxy(
         framework_config_prefix="",
     )
     env = app.gen_environment()
-    assert env == expected
+    assert env == {
+        "APP_SECRET_KEY": "foobar",
+        "APP_BASE_URL": "https://paas.example.com",
+        "METRICS_PORT": "8080",
+        "METRICS_PATH": "/metrics",
+        "HTTP_PROXY": "http://proxy.test",
+        "HTTPS_PROXY": "http://proxy.test",
+        "NO_PROXY": "127.0.0.1,localhost,::1",
+        "http_proxy": "http://proxy.test",
+        "https_proxy": "http://proxy.test",
+        "no_proxy": "127.0.0.1,localhost,::1",
+    }
+
+
+def test_http_proxy_relation_overrides_juju_environment(
+    context_factory, flask_base_state, monkeypatch
+):
+    """
+    arrange: set juju charm proxy environment variables and relate an http-proxy provider.
+    act: run the relation-changed hook.
+    assert: the relation proxy values win while the Juju no-proxy setting is kept.
+    """
+    monkeypatch.setenv("JUJU_CHARM_HTTP_PROXY", "http://proxy.test")
+    monkeypatch.setenv("JUJU_CHARM_HTTPS_PROXY", "http://proxy.test")
+    monkeypatch.setenv("JUJU_CHARM_NO_PROXY", "127.0.0.1,localhost,::1")
+    relation = _http_proxy_relation()
+    flask_base_state["relations"].append(relation)
+
+    context = context_factory(FlaskCharm)
+    out = context.run(context.on.relation_changed(relation), testing.State(**flask_base_state))
+
+    env = out.get_container("app").plan.services["flask"].environment
+    assert out.unit_status == testing.ActiveStatus()
+    assert env["http_proxy"] == env["HTTP_PROXY"] == f"{HTTP_PROXY_URL}/"
+    assert env["https_proxy"] == env["HTTPS_PROXY"] == f"{HTTP_PROXY_URL}/"
+    assert env["no_proxy"] == env["NO_PROXY"] == "127.0.0.1,localhost,::1"
+
+
+def test_http_proxy_relation_broken_drops_relation_environment(
+    context_factory, flask_base_state, monkeypatch
+):
+    """
+    arrange: set juju charm proxy environment variables and relate an http-proxy provider.
+    act: run the relation-broken hook.
+    assert: the workload falls back to the Juju proxy environment variables.
+    """
+    monkeypatch.setenv("JUJU_CHARM_HTTP_PROXY", "http://proxy.test")
+    monkeypatch.setenv("JUJU_CHARM_HTTPS_PROXY", "http://proxy.test")
+    relation = _http_proxy_relation()
+    flask_base_state["relations"].append(relation)
+
+    context = context_factory(FlaskCharm)
+    out = context.run(context.on.relation_broken(relation), testing.State(**flask_base_state))
+
+    env = out.get_container("app").plan.services["flask"].environment
+    assert env["http_proxy"] == env["HTTP_PROXY"] == "http://proxy.test"
+    assert env["https_proxy"] == env["HTTPS_PROXY"] == "http://proxy.test"
+    assert "no_proxy" not in env
 
 
 @pytest.mark.parametrize(
@@ -175,6 +209,5 @@ def test_blocked_status_when_proxy_unavailable(
     context = context_factory(charm)
     out = context.run(context.on.config_changed(), state)
 
-    assert out.unit_status == testing.BlockedStatus(
-        "http-proxy relation data is either unavailable, invalid or not usable."
-    )
+    assert isinstance(out.unit_status, testing.BlockedStatus)
+    assert "HTTP proxy relation data is unavailable" in out.unit_status.message

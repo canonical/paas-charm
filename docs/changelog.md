@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/tmp/paas-charm/opensearch-ca.pem` in the workload container and passes its path in
   `OPENSEARCH_TLS_CA_FILE`, for clients that only accept a CA file, such as `opensearch-py`.
   `OPENSEARCH_TLS_CA` still holds the inline PEM chain.
+* refactor: Move the `http-proxy` relation to the custom relations framework. A built-in
+  `http-proxy` endpoint declared with an interface other than `http_proxy` now raises
+  `InvalidRelationInterfaceError`. A related `http-proxy` relation whose provider has not
+  published a usable proxy response still keeps the unit blocked, now reporting the
+  provider error, and removing the relation reconciles the workload so it no longer keeps
+  the relation proxy environment variables. Relation proxy values still take precedence
+  over the Juju-wide `JUJU_CHARM_*` proxy settings, which are used when the relation is
+  absent.
 * refactor: Move the RabbitMQ relation to the custom relations framework. A built-in
   `rabbitmq` endpoint declared with an interface other than `rabbitmq` now raises
   `InvalidRelationInterfaceError`. A related `rabbitmq` relation whose provider has
