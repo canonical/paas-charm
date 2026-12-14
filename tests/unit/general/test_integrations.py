@@ -6,9 +6,7 @@
 import json
 import pathlib
 import unittest
-import uuid
-from types import NoneType
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from charmlibs.interfaces.smtp import (
@@ -33,7 +31,6 @@ from paas_charm.app import App
 from paas_charm.charm_state import CharmState, IntegrationsState
 from paas_charm.databases import PaaSDatabaseRelationData
 from paas_charm.exceptions import CharmConfigInvalidError, RelationDataError
-from paas_charm.http_proxy import PaaSHttpProxyRequirer
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.smtp import SmtpRelation
@@ -451,36 +448,6 @@ def test_integrations_env(
     for expected_var_name, expected_env_value in expected_vars.items():
         assert expected_var_name in env
         assert env[expected_var_name] == expected_env_value
-
-
-@pytest.mark.parametrize(
-    "requires, expected_type",
-    [
-        pytest.param({}, NoneType, id="empty"),
-        pytest.param(
-            {
-                "http-proxy": RelationMeta(
-                    role=RelationRole.requires,
-                    relation_name="http-proxy",
-                    raw={"interface": "http_proxy", "limit": 1},
-                )
-            },
-            PaaSHttpProxyRequirer,
-            id="http_proxy",
-        ),
-    ],
-)
-def test_init_http_proxy(requires, expected_type):
-    """
-    arrange: Get the mock requires.
-    act: Run the _init_http_proxy function.
-    assert: It should return PaaSHttpProxyRequirer when there is http_proxy integration, none otherwise.
-    """
-    test_uuid = str(uuid.uuid4())
-    with patch.object(PaaSHttpProxyRequirer, "_get_requirer_id", return_value=test_uuid):
-        charm = unittest.mock.MagicMock()
-        result = paas_charm.charm.PaasCharm._init_http_proxy(self=charm, requires=requires)
-        assert isinstance(result, expected_type)
 
 
 def _test_missing_required_other_integrations_parameters():

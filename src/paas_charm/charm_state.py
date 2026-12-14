@@ -24,11 +24,9 @@ from paas_charm.utils import build_validation_error_message, config_metadata
 
 # This is just for type checking, no need to cover this code.
 if typing.TYPE_CHECKING:  # pragma: nocover
-    from charms.squid_forward_proxy.v0.http_proxy import ProxyConfig
     from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 
     from paas_charm.databases import PaaSDatabaseRelationData, PaaSDatabaseRequires
-    from paas_charm.http_proxy import PaaSHttpProxyRequirer
     from paas_charm.oauth import PaaSOAuthRelationData, PaaSOAuthRequirer
 
 logger = logging.getLogger(__name__)
@@ -197,14 +195,6 @@ class CharmState:  # pylint: disable=too-many-instance-attributes
                     if integration_requirers.oauth
                     else None
                 ),
-                http_proxy=(
-                    integration_requirers.http_proxy.fetch_proxies()
-                    if (
-                        integration_requirers.http_proxy
-                        and integration_requirers.http_proxy.model.get_relation("http-proxy")
-                    )
-                    else None
-                ),
                 ingress_url=(
                     integration_requirers.ingress.url if integration_requirers.ingress else None
                 ),
@@ -249,17 +239,16 @@ class CharmState:  # pylint: disable=too-many-instance-attributes
 
     @property
     def proxy(self) -> "PaasProxyConfig":
-        """Get charm proxy information from juju charm environment.
+        """Get the Juju-wide proxy settings from the charm environment.
+
+        Proxy data from a related ``http-proxy`` integration is provided by
+        :class:`paas_charm.http_proxy.HttpProxyRelation` instead.
 
         Returns:
             charm proxy information in the form of `PaasProxyConfig`.
         """
-        if self.integrations.http_proxy:
-            http_proxy = self.integrations.http_proxy.http_proxy
-            https_proxy = self.integrations.http_proxy.https_proxy
-        else:
-            http_proxy = os.environ.get("JUJU_CHARM_HTTP_PROXY")
-            https_proxy = os.environ.get("JUJU_CHARM_HTTPS_PROXY")
+        http_proxy = os.environ.get("JUJU_CHARM_HTTP_PROXY")
+        https_proxy = os.environ.get("JUJU_CHARM_HTTPS_PROXY")
         no_proxy = os.environ.get("JUJU_CHARM_NO_PROXY")
         return PaasProxyConfig(
             http_proxy=http_proxy if http_proxy else None,
@@ -319,13 +308,11 @@ class IntegrationRequirers:  # pylint: disable=too-many-instance-attributes
     Attrs:
         databases: PaaSDatabaseRequires collection.
         oauth: PaaSOAuthRequirer object.
-        http_proxy: PaaSHttpProxyRequirer object.
         ingress: IngressPerAppRequirer object.
     """
 
     databases: dict[str, "PaaSDatabaseRequires"]
     oauth: "PaaSOAuthRequirer | None" = None
-    http_proxy: "PaaSHttpProxyRequirer | None" = None
     ingress: "IngressPerAppRequirer | None" = None
 
 
@@ -338,13 +325,11 @@ class IntegrationsState:  # pylint: disable=too-many-instance-attributes
     Attrs:
         databases_relation_data: Map from interface_name to the database relation data.
         oauth: OAuth relation data.
-        http_proxy: HTTP proxy relation data.
         ingress_url: Public URL published by the ingress relation.
     """
 
     databases_relation_data: dict[str, "PaaSDatabaseRelationData"] = field(default_factory=dict)
     oauth: "PaaSOAuthRelationData | None" = None
-    http_proxy: "ProxyConfig | None" = None
     ingress_url: str | None = None
 
 
