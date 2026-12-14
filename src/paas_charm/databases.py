@@ -34,7 +34,15 @@ class PaaSDatabaseRelationData(BaseModel):
 
 
 class PaaSDatabaseRequires(DatabaseRequires):  # pylint: disable=too-many-ancestors
-    """Class to handle database relations."""
+    """Class to handle database relations.
+
+    Attrs:
+        database_type: Canonical database type (``mysql``, ``postgresql`` or ``mongodb``)
+            used as the connection URL scheme. Kept separate from ``relation_name``,
+            which is only the Juju endpoint name and need not name the database type.
+    """
+
+    database_type: str = ""
 
     def to_relation_data(self) -> PaaSDatabaseRelationData | None:
         """Convert the current state to relation data.
@@ -64,10 +72,11 @@ class PaaSDatabaseRequires(DatabaseRequires):  # pylint: disable=too-many-ancest
             logger.warning("Incorrect relation data from the data provider: %s", data)
             return None
 
+        scheme = self.database_type or self.relation_name
         database_name = data.get("database", self.database)
         endpoint = data["endpoints"].split(",")[0]
         return PaaSDatabaseRelationData(
-            uris=f"{self.relation_name}://"
+            uris=f"{scheme}://"
             f"{data['username']}:{data['password']}"
             f"@{endpoint}/{database_name}"
         )
@@ -111,6 +120,10 @@ class DatabaseRelation(CustomRelation):
             relation_name=self.relation_name,
             database_name=self.context.app_name,
         )
+        # The endpoint name is not necessarily the database type, e.g. a ``main-db``
+        # endpoint with the ``postgresql_client`` interface. The connection URL scheme
+        # must be the database type, not the endpoint name.
+        self._requirer.database_type = self.database_name
         # Matches the observer set used before the custom relations migration: a new
         # database or new endpoints re-run the migrations, a broken relation does not.
         # This intentionally does not observe the raw `relation_changed` event, because

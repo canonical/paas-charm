@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from paas_charm.databases import (
     DatabaseRelation,
     PaaSDatabaseRelationData,
+    PaaSDatabaseRequires,
     database_relation_classes,
 )
 from paas_charm.exceptions import InvalidRelationDataError, RelationDataError
@@ -1072,3 +1073,73 @@ def test_database_relation_setup_observes_lifecycle_events():
     # `DatabaseRequires` emits the events above from the raw relation_changed hook, so
     # observing it too would reconcile twice per provider update.
     assert changed not in observed
+
+
+@pytest.mark.parametrize(
+    "relation_name, database_type, endpoint_data, expected_uri",
+    [
+        pytest.param(
+            "postgresql",
+            "postgresql",
+            {"endpoints": "test-postgresql:5432", "username": "u", "password": "p"},
+            "postgresql://u:p@test-postgresql:5432/test-app",
+            id="endpoint named after the database type",
+        ),
+        pytest.param(
+            "main-db",
+            "postgresql",
+            {"endpoints": "test-postgresql:5432", "username": "u", "password": "p"},
+            "postgresql://u:p@test-postgresql:5432/test-app",
+            id="endpoint named differently from the database type",
+        ),
+        pytest.param(
+            "main-db",
+            "mongodb",
+            {
+                "database": "test-db",
+                "endpoints": "test-mongo:27017,test-mongo-2:27017",
+                "username": "u",
+                "password": "p",
+            },
+            "mongodb://u:p@test-mongo:27017/test-db",
+            id="database name from the provider",
+        ),
+    ],
+)
+def test_paas_database_requires_uses_database_type_as_scheme(
+    relation_name, database_type, endpoint_data, expected_uri, monkeypatch
+):
+    """
+    arrange: A database requirer for an endpoint whose name may differ from the database type.
+    act: to_relation_data is called for a provider publishing connection fields.
+    assert: The URI scheme is the database type, not the endpoint name.
+    """
+    requirer = PaaSDatabaseRequires.__new__(PaaSDatabaseRequires)
+    requirer.relation_name = relation_name
+    requirer.database = "test-app"
+    requirer.database_type = database_type
+    monkeypatch.setattr(
+        requirer, "fetch_relation_data", MagicMock(return_value={"0": endpoint_data})
+    )
+    assert requirer.to_relation_data() == PaaSDatabaseRelationData(uris=expected_uri)
+
+
+def test_database_relation_setup_passes_database_type_to_requirer():
+    """
+    arrange: A DatabaseRelation for a ``main-db`` endpoint with the postgresql interface.
+    act: Call setup.
+    assert: The requirer knows the database type separately from the endpoint name.
+    """
+    charm_mock = MagicMock()
+    relation = DatabaseRelation.__new__(DatabaseRelation)
+    relation.relation_name = "main-db"
+    relation.database_name = "postgresql"
+    relation._charm = charm_mock
+    relation._context = MagicMock(app_name="test-app")
+    relation._requirer = None
+    with patch("paas_charm.databases.PaaSDatabaseRequires") as requirer_class:
+        relation.setup(MagicMock())
+    requirer_class.assert_called_once_with(
+        charm_mock, relation_name="main-db", database_name="test-app"
+    )
+    assert requirer_class.return_value.database_type == "postgresql"
