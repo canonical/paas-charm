@@ -4,8 +4,8 @@
 Tutorials
 =========
 
-Get introduced to the 12-factor app extensions and learn how they relate to
-the 12-factor methodology in:
+Before getting started with Rockcraft or Charmcraft, get introduced to the
+12-factor app extensions and learn how they relate to the underlying methodology.
 
 .. toctree::
   :maxdepth: 1

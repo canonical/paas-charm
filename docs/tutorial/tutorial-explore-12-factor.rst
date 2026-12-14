@@ -110,7 +110,7 @@ What you'll need
 
 - A local system, e.g., a laptop, with AMD64 or ARM64 architecture which has
   sufficient resources to launch a virtual machine with 4 CPUs, 8 GB RAM, and a
-  60 GB disk.
+  10 GB disk.
 - Familiarity with Linux and a terminal.
 
 If you've followed one of the Ubuntu 26.04 tutorials before, you can reuse the
