@@ -9,9 +9,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from paas_charm.app import App, WorkloadConfig
-from paas_charm.charm_state import CharmState, IntegrationsState
+from paas_charm.charm_state import CharmState
 from paas_charm.go.charm import GoConfig
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData
+from paas_charm.rabbitmq import PaaSRabbitMQRelationData, RabbitMQRelation
 from paas_charm.valkey import ValkeyRelation, ValkeyResponseModel
 
 
@@ -21,6 +21,20 @@ def valkey_relation():
         ValkeyResponseModel(endpoints="valkey://10.1.88.132:6379")
     )
     return valkey
+
+
+def rabbitmq_relation():
+    rabbitmq = MagicMock()
+    rabbitmq.gen_environment.return_value = RabbitMQRelation._generate_rabbitmq_env(
+        PaaSRabbitMQRelationData(
+            vhost="/",
+            port=5672,
+            hostname="rabbitmq.example.com",
+            username="go-app",
+            password="test-password",
+        )
+    )
+    return rabbitmq
 
 
 @pytest.mark.parametrize(
@@ -45,17 +59,8 @@ def valkey_relation():
             {"JUJU_CHARM_HTTP_PROXY": "http://proxy.test"},
             {"extra-config": "extravalue"},
             {"app-secret-key": "notfoobar"},
-            IntegrationsState(
-                rabbitmq=PaaSRabbitMQRelationData(
-                    vhost="/",
-                    port=5672,
-                    hostname="rabbitmq.example.com",
-                    username="go-app",
-                    password="test-password",
-                    amqp_uri="amqp://go-app:test-password@rabbitmq.example.com/%2f",
-                ),
-            ),
-            [valkey_relation()],  # custom_relations
+            None,
+            [valkey_relation(), rabbitmq_relation()],  # custom_relations
             {
                 "PORT": "8080",
                 "METRICS_PORT": "8080",

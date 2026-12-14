@@ -31,7 +31,7 @@ from paas_charm.paas_config import (
     PaasConfig,
     read_paas_config,
 )
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData
+from paas_charm.rabbitmq import PaaSRabbitMQRelationData, RabbitMQRelation
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.springboot.charm import SpringBootApp, SpringValkeyRelation
@@ -436,9 +436,9 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     """A built-in endpoint name alone does not bind a template schema."""
     context = context_factory(
         FlaskCharm,
-        relation_interfaces={"rabbitmq": "another_interface"},
+        relation_interfaces={"http-proxy": "another_interface"},
         paas_config=PaasConfig(
-            env={"RABBIT_HOST": "{{ relations.rabbitmq.hostname | default('off') }}"}
+            env={"HTTP_HOST": "{{ relations['http-proxy'].hostname | default('off') }}"}
         ),
     )
     with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
@@ -451,6 +451,7 @@ def test_unbound_builtin_has_no_schema(context_factory, flask_base_state):
     "endpoint, interface",
     [
         pytest.param("openfga", "openfga", id="openfga"),
+        pytest.param("rabbitmq", "rabbitmq", id="rabbitmq"),
         pytest.param("s3", "s3", id="s3"),
         pytest.param("saml", "saml", id="saml"),
         pytest.param("smtp", "smtp", id="smtp"),
@@ -613,6 +614,16 @@ def test_template_namespaces(tmp_path):
         PaaSTracingRelationData(endpoint="http://tempo:4318", service_name="svc")
     )
     tracing.gen_environment.return_value = {}
+    rabbitmq = RabbitMQRelation.__new__(RabbitMQRelation)
+    rabbitmq._requirer = MagicMock()
+    rabbitmq._requirer.get_relation_data.return_value = PaaSRabbitMQRelationData(
+        vhost="/",
+        port=5672,
+        hostname="mq",
+        username="u@",
+        password="part/rest",
+        hostnames=["mq2"],
+    )
     state = CharmState(
         framework="test",
         is_secret_key_ready=True,
@@ -620,14 +631,6 @@ def test_template_namespaces(tmp_path):
         app_name="test-app",
         integrations=IntegrationsState(
             http_proxy=ProxyConfig(http_proxy="http://p:3128", https_proxy="https://p:443"),
-            rabbitmq=PaaSRabbitMQRelationData(
-                vhost="/",
-                port=5672,
-                hostname="mq",
-                username="u@",
-                password="part/rest",
-                hostnames=["mq2"],
-            ),
             oauth=PaaSOAuthRelationData(
                 client_id="id",
                 client_secret="secret",
@@ -642,7 +645,8 @@ def test_template_namespaces(tmp_path):
                 user_name_attribute="sub",
             ),
         ),
-        template_relations=[s3, tracing],
+        template_relations=[s3, tracing, rabbitmq],
+        custom_relations=[rabbitmq],
         oauth_config=OAuthRelationConfig(redirect_path="/auth/callback"),
         env_templates={
             "MQ": "{{ relations.rabbitmq.connect_string }} {{ relations.rabbitmq.hostname }}",

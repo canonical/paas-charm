@@ -21,7 +21,6 @@ from paas_charm.paas_config import (
     OAuthRelationConfig,
     SecretEnvVarsConfig,
 )
-from paas_charm.rabbitmq import rabbitmq_fields
 from paas_charm.relation_fields import database_fields
 from paas_charm.template_context import apply_env_templates
 
@@ -31,7 +30,6 @@ if TYPE_CHECKING:
 
     from paas_charm.databases import PaaSDatabaseRelationData
     from paas_charm.oauth import PaaSOAuthRelationData
-    from paas_charm.rabbitmq import PaaSRabbitMQRelationData
 
 WORKER_SUFFIX = "-worker"
 SCHEDULER_SUFFIX = "-scheduler"
@@ -100,23 +98,6 @@ def generate_db_env(
     if not relation_data:
         return {}
     return _db_url_to_env_variables(database_name.upper(), relation_data.uris)
-
-
-def generate_rabbitmq_env(
-    relation_data: "PaaSRabbitMQRelationData | None" = None,
-) -> dict[str, str]:
-    """Generate environment variable from RabbitMQ requirer data.
-
-    Args:
-        relation_data: The charm RabbitMQ integration relation data.
-
-    Returns:
-        RabbitMQ environment mappings if RabbitMQ requirer is available, empty
-        dictionary otherwise.
-    """
-    if not relation_data:
-        return {}
-    return {f"RABBITMQ_{k.upper()}": v for k, v in rabbitmq_fields(relation_data).items()}
 
 
 # No need to create specific environment variables in most of the
@@ -196,13 +177,11 @@ class App:  # pylint: disable=too-many-instance-attributes
 
     Attributes:
         generate_db_env: Maps database connection information to environment variables.
-        generate_rabbitmq_env: Maps RabbitMQ connection information to environment variables.
         generate_prometheus_env: Maps prometheus connection information to environment variables.
         generate_oauth_env: Maps OAuth connection information to environment variables.
     """
 
     generate_db_env = staticmethod(generate_db_env)
-    generate_rabbitmq_env = staticmethod(generate_rabbitmq_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
 
@@ -481,9 +460,6 @@ class App:  # pylint: disable=too-many-instance-attributes
             Environment variable mappings for each relation data.
         """
         env: dict[str, str] = {}
-        env.update(
-            self.generate_rabbitmq_env(relation_data=self._charm_state.integrations.rabbitmq)
-        )
         for (
             database_name,
             db_relation_data,

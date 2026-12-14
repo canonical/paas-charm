@@ -34,7 +34,6 @@ from paas_charm.charm_state import CharmState, IntegrationsState
 from paas_charm.databases import PaaSDatabaseRelationData
 from paas_charm.exceptions import CharmConfigInvalidError, RelationDataError
 from paas_charm.http_proxy import PaaSHttpProxyRequirer
-from paas_charm.rabbitmq import PaaSRabbitMQRelationData
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
 from paas_charm.smtp import SmtpRelation
@@ -71,7 +70,6 @@ def _test_integrations_state_build_parameters():
         "database": {},
         "s3": None,
         "saml_relation_data": None,
-        "rabbitmq": None,
         "tempo_relation_data": None,
         "smtp_relation_data": None,
         "openfga_relation_data": None,
@@ -218,32 +216,6 @@ def _test_integrations_env_parameters():
                 "MONGODB_DB_USERNAME": "testinguser",
             },
             id="MongoDB",
-        ),
-        pytest.param(
-            IntegrationsState(
-                rabbitmq=PaaSRabbitMQRelationData(
-                    vhost="/",
-                    port=5672,
-                    hostname="testinghostname",
-                    username="testingusername",
-                    password="testingpassword",
-                )
-            ),
-            {
-                "RABBITMQ_CONNECT_STRING": "amqp://testingusername:testingpassword@testinghostname:5672/%2F",
-                "RABBITMQ_FRAGMENT": "",
-                "RABBITMQ_HOSTNAME": "testinghostname",
-                "RABBITMQ_NETLOC": "testingusername:testingpassword@testinghostname:5672",
-                "RABBITMQ_PARAMS": "",
-                "RABBITMQ_PASSWORD": "testingpassword",
-                "RABBITMQ_PATH": "/%2F",
-                "RABBITMQ_PORT": "5672",
-                "RABBITMQ_QUERY": "",
-                "RABBITMQ_SCHEME": "amqp",
-                "RABBITMQ_USERNAME": "testingusername",
-                "RABBITMQ_VHOST": "/",
-            },
-            id="RabbitMQ",
         ),
     ],
 )
