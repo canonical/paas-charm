@@ -155,7 +155,7 @@ class DatabaseRelation(CustomRelation):
             raise RelationDataError(str(exc), self.relation_name) from exc
         if relation_data is None:
             raise RelationDataError(
-                f"{self.database_name} relation data is not ready", self.relation_name
+                f"{self.relation_name} relation data is not ready", self.relation_name
             )
 
     def get_relation_data(self) -> PaaSDatabaseRelationData | None:
