@@ -197,13 +197,6 @@ renamed with ``config.options`` in ``paas-config.yaml``. See
 
 * `Pull request #379 <https://github.com/canonical/paas-charm/pull/379>`_
 
-Valkey integration uses the custom relations framework
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The Valkey integration is migrated to the custom relations framework.
-
-* `Pull request #381 <https://github.com/canonical/paas-charm/pull/381>`_
-
 OpenFGA store uses the charm application name
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -384,7 +377,7 @@ must use the v1 library.
 Incomplete built-in relations block the charm
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A built-in integration migrated to the custom relations framework (``valkey``,
+A built-in integration (``postgresql``, ``mysql``, ``mongodb``, ``valkey``,
 ``s3``, ``saml``, ``smtp``, ``openfga``, ``tracing``, ``rabbitmq`` and
 ``http-proxy``) now blocks the unit while the relation exists but the provider has
 not shared usable data.
@@ -395,7 +388,6 @@ those variables or reported a generic relation error. Deployments that relate to
 provider with incomplete data must either wait for the provider to publish its data
 or remove the relation. Absent required
 endpoints continue to block with a missing integration status.
-(`Pull request #439 <https://github.com/canonical/paas-charm/pull/439>`_)
 
 Bug fixes
 ---------
