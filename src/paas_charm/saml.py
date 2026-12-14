@@ -141,6 +141,9 @@ class SamlRelation(CustomRelation):
 
         self._requirer = PaaSSAMLRequirer(self.charm, relation_name=SamlRelation.relation_name)
         self._framework_observe(self._requirer.on.saml_data_available, on_change, True)
+        self._framework_observe(
+            self.charm.on[SAML_RELATION_NAME].relation_broken, on_change, rerun_migrations=False
+        )
 
     def get_relation_data(self) -> PaaSSAMLRelationData | None:
         """Get the SAML relation data.

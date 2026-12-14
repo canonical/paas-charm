@@ -65,6 +65,9 @@ For a web app charm, the following events are observed:
   * - ``saml_data_available``
     - Fired when new SAML data is present in the relation.
     - Validate the configuration, re-run migrations and restart the workload.
+  * - ``saml_relation_broken``
+    - Fired when the SAML relation is removed.
+    - Validate the configuration, run pending migrations and restart the workload.
   * - ``rabbitmq_ready``
     - Emitted by the RabbitMQ requirer on relation changed or departed, when relation data is available.
     - Validate the configuration, re-run migrations and restart the workload.
@@ -115,3 +118,117 @@ For a web app charm, the following events are observed:
 .. seealso::
 
     :ref:`Hook | Juju documentation <juju:hook>`
+
+.. _ref_restart_events:
+
+Restart events
+==============
+
+The charm emits two of its own events each time it restarts the workload. Use them to run
+work in the container around the restart, for example to write a file that the application
+reads at startup or to set up data in the application after its migrations.
+
+.. list-table::
+  :header-rows: 1
+  :widths: 1 2
+
+  * - Event
+    - When it is emitted
+  * - ``pre_restart``
+    - After the Pebble layer is written and before the database migrations run. Files written
+      here exist when the migrations and the application start.
+  * - ``post_restart``
+    - After the plan is applied and the workload service has been restarted. If the migrations
+      failed, this event is not emitted.
+
+Neither event is emitted when the charm cannot restart the workload, for example because the
+workload container is not ready or a required relation is missing.
+
+``post_restart`` does not mean that the application is ready to answer requests. An observer
+that calls the application must wait for it or try again later.
+
+Observe the events on the charm, from the charm itself or from a custom relation:
+
+.. code-block:: python
+   :caption: src/charm.py
+
+   import paas_charm.flask
+   from paas_charm.charm import RestartEvent
+
+
+   class MyCharm(paas_charm.flask.Charm):
+       def __init__(self, *args, **kwargs):
+           super().__init__(*args, **kwargs)
+           self.framework.observe(self.on.pre_restart, self._write_config_file)
+
+       def _write_config_file(self, event: RestartEvent) -> None:
+           config = self._render_config()
+           self._container.push("/app/config.yaml", config, make_dirs=True)
+
+.. code-block:: python
+   :caption: src/charm.py, from a custom relation
+
+   import ops
+   import paas_charm.flask
+   from paas_charm.charm import RestartEvent
+   from paas_charm.relations import CustomRelation, OnChange
+
+
+   class MyRelation(CustomRelation):
+       relation_name = "my-relation"
+
+       def setup(self, on_change: OnChange) -> None:
+           self.charm.framework.observe(self.charm.on.pre_restart, self._write_certificate)
+
+       def _write_certificate(self, event: RestartEvent) -> None:
+           container = self.charm.unit.get_container(self.context.container_name)
+           ...
+
+The events carry no data. Observers read what they need from the charm.
+
+A relation should use ``self.context`` and ``self.charm``: ``context.container_name`` names
+the workload container, and ``self.charm.unit.get_container(context.container_name)`` returns
+it.
+
+A charm reads the attributes the framework already uses: ``self._container`` is the workload
+container, ``self._workload_config`` holds the port, the application directory and the user,
+``self._gen_environment()`` returns the environment variables, and
+``self._database_migration.get_status()`` tells whether the migrations are pending, completed
+or failed. These are internal to paas-charm, so their names may change between releases.
+
+The events run on every unit. An observer that must run on the leader only checks
+``charm.unit.is_leader()`` itself.
+
+Status and errors
+-----------------
+
+The framework sets the unit to active after the restart unless an observer of the events sets
+the unit status to something else. Use a waiting or blocked status to report that the workload
+is not ready after the restart.
+
+If an observer raises an exception, the restart stops and the unit is not set to active:
+
+* ``RelationDataError`` and ``CharmConfigInvalidError`` set the unit to blocked with the
+  exception message.
+* Any other exception fails the hook. The observers that come after it do not run. When the
+  hook is run again, ``ops`` first runs the observers that did not finish once more, before it
+  handles the event, so they run outside of a restart.
+
+Observers must be safe to run again, because the workload restarts on most reconciliations.
+
+The events cannot be deferred. A deferred observer would run again at the start of a later
+hook, outside of any restart.
+
+If the charm replaces the App of the framework with a subclass that overrides ``restart()``,
+the override has to call ``super().restart()``. paas-charm sets the two callbacks on the App
+instance before it calls ``restart()``, so the events are emitted from ``super().restart()``.
+The signature of ``App.restart()`` does not change.
+
+If a charm replaces the ``on`` attribute of the charm class with the events class of a charm
+library, it keeps that class. paas-charm adds ``pre_restart`` and ``post_restart`` to it when
+the charm starts, so the charm has both the events of the library and the restart events. The
+charm does not need to change its events class.
+
+.. seealso::
+
+    :ref:`Custom relations API <ref_custom_relations>`

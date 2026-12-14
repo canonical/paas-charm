@@ -244,6 +244,82 @@ def test_saml_integration(
     assert cert_file.read_text() == "-----BEGIN CERTIFICATE-----\ncert1\n-----END CERTIFICATE-----"
 
 
+def _saml_relation() -> testing.Relation:
+    return testing.Relation(
+        endpoint="saml",
+        interface="saml-integrator",
+        remote_app_data={
+            "entity_id": "http://example.com/entity",
+            "metadata_url": "http://example.com/metadata",
+            "x509certs": "cert1",
+            "single_sign_on_service_redirect_url": "http://example.com/sso",
+            "single_sign_on_service_redirect_binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect",
+        },
+    )
+
+
+def test_generating_the_environment_does_not_write_the_certificate(
+    springboot_context, base_state, tmp_path
+) -> None:
+    """
+    arrange: add the saml relation and run an event that does not restart the workload.
+    act: generate the workload environment.
+    assert: the environment points at the certificate file, but the file is not written
+    until the workload restarts.
+    """
+    base_state["relations"].append(_saml_relation())
+    certificate_file = tmp_path / "spring-boot" / "saml.cert"
+    with springboot_context(
+        springboot_context.on.update_status(), testing.State(**base_state)
+    ) as manager:
+        environment = manager.charm._gen_environment()
+        assert (
+            environment[
+                "spring.security.saml2.relyingparty.registration.testentity.assertingparty.verification.credentials[0].certificate-location"
+            ]
+            == "file:/tmp/paas-charm/saml.cert"
+        )
+        assert certificate_file.read_text() == ""
+
+
+def test_saml_relation_broken_removes_the_certificate(
+    springboot_context, base_state, tmp_path
+) -> None:
+    """
+    arrange: add the saml relation and restart the workload, so that the certificate is written.
+    act: break the saml relation.
+    assert: the certificate file is removed and the workload no longer has saml variables.
+    """
+    relation = _saml_relation()
+    base_state["relations"].append(relation)
+    # Mount a directory instead of the single certificate file. The testing backend does
+    # not delete a host file that backs a mount, but it does delete files inside one.
+    state_dir = tmp_path / "paas-state"
+    state_dir.mkdir()
+    container = next(iter(base_state["containers"]))
+    base_state["containers"] = {
+        dataclasses.replace(
+            container,
+            mounts={"state": testing.Mount(location="/tmp/paas-charm", source=state_dir)},
+        )
+    }
+    certificate_file = state_dir / "saml.cert"
+    out = springboot_context.run(
+        springboot_context.on.config_changed(), testing.State(**base_state)
+    )
+    assert (
+        certificate_file.read_text()
+        == "-----BEGIN CERTIFICATE-----\ncert1\n-----END CERTIFICATE-----"
+    )
+
+    out = springboot_context.run(springboot_context.on.relation_broken(relation), out)
+
+    assert not certificate_file.exists()
+    environment = out.get_container("app").plan.services["spring-boot"].environment
+    assert not any(key.startswith("spring.security.saml2") for key in environment)
+    assert out.unit_status == testing.ActiveStatus()
+
+
 def test_valkey_integration(
     springboot_context,
     base_state,

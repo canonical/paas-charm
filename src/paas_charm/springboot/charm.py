@@ -14,12 +14,13 @@ from pydantic import ConfigDict, Field
 
 from paas_charm.app import App, WorkloadConfig
 from paas_charm.app import generate_db_env as base_generate_db_env
-from paas_charm.charm import PaasCharm
+from paas_charm.charm import PaasCharm, RestartEvent
 from paas_charm.framework import FrameworkConfig
 from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.opensearch import OpenSearchRelation, PaaSOpenSearchRelationData
 from paas_charm.rabbitmq import RabbitMQRelation
+from paas_charm.relations import OnChange
 from paas_charm.s3 import S3Relation
 from paas_charm.saml import SamlRelation
 from paas_charm.smtp import SmtpRelation
@@ -280,8 +281,9 @@ class SpringS3Relation(S3Relation):
 class SpringSamlRelation(SamlRelation):
     """Modified `SamlRelation` to produce environment vars for Spring framework.
 
-    Spring Boot reads the signing certificate from a file, so the certificate is
-    also written to the workload container when the environment is generated.
+    Spring Boot reads the signing certificate from a file. The certificate is written
+    to the workload container before each restart of the workload, and removed when the
+    SAML relation no longer provides one.
 
     Attrs:
         SAML_CERT_PATH: Path in the workload container of the signing certificate file.
@@ -289,28 +291,40 @@ class SpringSamlRelation(SamlRelation):
 
     SAML_CERT_PATH = pathlib.Path("/tmp/paas-charm/saml.cert")  # nosec: B108
 
+    def setup(self, on_change: OnChange) -> None:
+        """Wire the SAML data events and the restart event that writes the certificate.
+
+        Args:
+            on_change: callback requesting a reconcile/``restart``.
+        """
+        super().setup(on_change)
+        # A relation only knows its charm as an ops.CharmBase. The framework charm that
+        # owns this relation is a PaasCharm, so its events include pre_restart.
+        charm = typing.cast(PaasCharm, self.charm)
+        self.charm.framework.observe(charm.on.pre_restart, self._sync_certificate)
+
     def gen_environment(self) -> dict[str, str]:
-        """Return the Spring Boot environment and write the signing certificate file.
+        """Return the Spring Boot environment variables.
 
         Returns:
             A mapping of environment variable names to values.
         """
-        relation_data = self.get_relation_data()
-        # pylint: disable-next=fixme
-        # TODO: This needs to be moved into side effect hooks when they are implemented.
-        if relation_data and relation_data.signing_certificate:
-            self._write_certificate(relation_data.signing_certificate)
-        return self._generate_saml_env(relation_data)
+        return self._generate_saml_env(self.get_relation_data())
 
-    def _write_certificate(self, certificate: str) -> None:
-        """Write the signing certificate to the workload container.
+    def _sync_certificate(self, _: RestartEvent) -> None:
+        """Write or remove the signing certificate before the workload restarts.
 
-        Args:
-            certificate: The signing certificate, with or without the PEM markers.
+        The certificate is removed when the relation is gone or provides no certificate.
         """
+        relation_data = self.get_relation_data()
+        container = self.charm.unit.get_container(self.context.container_name)
+        certificate = relation_data.signing_certificate if relation_data else None
+        if not certificate:
+            if container.exists(self.SAML_CERT_PATH):
+                container.remove_path(self.SAML_CERT_PATH)
+            return
         if not certificate.startswith("-----BEGIN CERTIFICATE-----"):
             certificate = f"-----BEGIN CERTIFICATE-----\n{certificate}\n-----END CERTIFICATE-----"
-        container = self.charm.unit.get_container(self.context.container_name)
         container.push(self.SAML_CERT_PATH, certificate, make_dirs=True)
 
     @staticmethod

@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* feat: Add `pre_restart` and `post_restart` events, emitted around each restart of the
+  workload. The charm and its custom relations can observe them to run work in the workload
+  container before the database migrations or after the workload service has been restarted.
+* fix: Reconcile the workload when the `saml` relation is broken, so that stale `SAML_*`
+  environment variables and the Spring Boot signing certificate file are removed.
+* refactor: Spring Boot writes its SAML signing certificate when `pre_restart` is emitted,
+  instead of when the environment variables are generated.
 * feat: The `opensearch` relation writes the provider's CA chain to
   `/tmp/paas-charm/opensearch-ca.pem` in the workload container and passes its path in
   `OPENSEARCH_TLS_CA_FILE`, for clients that only accept a CA file, such as `opensearch-py`.

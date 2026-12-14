@@ -66,6 +66,36 @@ from paas_charm.valkey import ValkeyRelation
 logger = logging.getLogger(__name__)
 
 
+class RestartEvent(ops.EventBase):
+    """Event emitted by the charm while it restarts the workload.
+
+    The charm emits ``pre_restart`` after the Pebble layer is written and before the
+    database migrations run. It emits ``post_restart`` after the plan is applied and
+    the workload service has been restarted. Neither event is emitted when the charm
+    is not ready to restart the workload.
+
+    The event carries no data. Observers read what they need from the charm that emits
+    the event: its workload container, workload configuration, environment variables and
+    database migration status keep the names they have in the charm.
+
+    ``post_restart`` does not mean that the application is ready to answer requests.
+    An observer that calls the application must be ready to wait for it or to try again.
+    """
+
+    def defer(self) -> None:
+        """Refuse to defer the event.
+
+        A deferred observer would run again at the start of a later hook, outside of any
+        restart. To stop the restart, raise an exception instead.
+
+        Raises:
+            RuntimeError: always.
+        """
+        raise RuntimeError(
+            "restart events cannot be deferred; raise an exception to stop the restart"
+        )
+
+
 class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-attributes
     """PaasCharm base charm service mixin.
 
@@ -107,6 +137,18 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         # of the application. State only supposed to live within the lifecycle of the container.
         return pathlib.Path("/tmp/paas-charm")  # nosec: B108
 
+    def _define_restart_events(self) -> None:
+        """Define the restart events on the ``on`` object of the charm.
+
+        The events are defined on the class of ``on``, the same way ``ops`` adds the
+        relation events. A charm that replaces ``on`` with the events class of a charm
+        library therefore keeps its own events and also has the restart events.
+        """
+        events_class = type(self.on)
+        for kind in ("pre_restart", "post_restart"):
+            if not hasattr(events_class, kind):
+                self.on.define_event(kind, RestartEvent)
+
     def __init__(self, framework: ops.Framework, framework_name: str) -> None:
         """Initialize the instance.
 
@@ -119,6 +161,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 framework.
         """
         super().__init__(framework)
+        self._define_restart_events()
         self._framework_name = framework_name
         requires: dict[str, RelationMeta] = self.framework.meta.requires
         relation_interfaces = {
@@ -615,8 +658,13 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
             if self._oauth:
                 self._oauth.update_client()
-            self.update_app_and_unit_status(ops.MaintenanceStatus("Preparing service for restart"))
-            self._create_app().restart()
+            restarting = ops.MaintenanceStatus("Preparing service for restart")
+            self.update_app_and_unit_status(restarting)
+            app = self._create_app()
+            app.set_restart_hooks(
+                pre_restart=self.on.pre_restart.emit, post_restart=self.on.post_restart.emit
+            )
+            app.restart()
         except CharmConfigInvalidError as exc:
             logger.exception("Wrong Charm Configuration")
             self.update_app_and_unit_status(ops.BlockedStatus(exc.msg))
@@ -628,7 +676,24 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
 
-        self.update_app_and_unit_status(ops.ActiveStatus())
+        self._set_active_unless_observers_set_status(restarting)
+
+    def _set_active_unless_observers_set_status(self, restarting: ops.StatusBase) -> None:
+        """Set the unit and the application to active unless an observer set their status.
+
+        Observers of the restart events may set a status to report that the workload is
+        waiting or blocked. Such a status is kept.
+
+        Args:
+            restarting: the maintenance status that was set before the restart.
+        """
+        if self.unit.status != restarting:
+            # An observer set the unit status.
+            return
+        self.unit.status = ops.ActiveStatus()
+        # Only the leader unit is allowed to read the application status.
+        if self.unit.is_leader() and self.app.status == restarting:
+            self.app.status = ops.ActiveStatus()
 
     def _gen_environment(self) -> dict[str, str]:
         """Generate the environment dictionary used for the App.
