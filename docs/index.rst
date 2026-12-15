@@ -129,7 +129,6 @@ share your use case and get started!
 
 .. toctree::
    :hidden:
-   :maxdepth: 1
 
    Tutorial <tutorial/index>
    How to <how-to/index>
