@@ -206,15 +206,54 @@ The framework sets the unit to active after the restart unless an observer of th
 the unit status to something else. Use a waiting or blocked status to report that the workload
 is not ready after the restart.
 
-If an observer raises an exception, the restart stops and the unit is not set to active:
+To stop a restart, an observer raises an error. paas-charm provides two base classes for this.
+Define a subclass for each error of your charm and raise it.
 
-* ``RelationDataError`` and ``CharmConfigInvalidError`` set the unit to blocked with the
-  exception message.
-* Any other exception fails the hook. The observers that come after it do not run. When the
-  hook is run again, ``ops`` first runs the observers that did not finish once more, before it
-  handles the event, so they run outside of a restart.
+* ``RelationError`` is for a problem with a relation. It needs the name of the relation, as an
+  argument or as a class attribute. The unit status is ``<relation>: <message>``.
+* ``RestartHookError`` is for any other problem. The unit status is the message.
 
-Observers must be safe to run again, because the workload restarts on most reconciliations.
+Both are in ``paas_charm.exceptions`` and are also exported by ``paas_charm.relations``.
+
+When an observer raises one of them:
+
+* the restart stops: if the error is raised in ``pre_restart``, the migrations do not run and
+  the workload is not restarted;
+* the unit is set to the status of the error, blocked by default;
+* the restart is tried again at the next ``update-status`` event, and also on any other event
+  that restarts the workload.
+
+A subclass that expects the problem to clear by itself can report waiting instead of blocked:
+
+.. code-block:: python
+
+   import ops
+   from paas_charm.exceptions import RelationError, RestartHookError
+
+
+   class CertificateNotIssuedError(RelationError):
+       relation = "certificates"
+       status_class = ops.WaitingStatus
+
+
+   class GroupSyncError(RestartHookError):
+       """Raised when the editorial groups cannot be synchronised."""
+
+``status_class`` can be ``ops.BlockedStatus`` or ``ops.WaitingStatus``. Any other status is
+replaced with blocked.
+
+``RelationDataError`` is a subclass of ``RelationError``. Raised from an observer, it keeps
+the behaviour it has elsewhere: the unit is blocked with the message, and the restart is not
+tried again at ``update-status``. ``CharmConfigInvalidError`` behaves the same way. Use them for
+the readiness checks and the environment of a relation, and use ``RelationError`` or
+``RestartHookError`` in observers of the restart events.
+
+Any other exception fails the hook. Juju runs the hook again, and the restart starts from the
+beginning.
+
+When a restart stops, the observers after the one that raised do not run for that restart.
+They run at the next restart. Observers must be safe to run again, because the workload
+restarts on most reconciliations.
 
 The events cannot be deferred. A deferred observer would run again at the start of a later
 hook, outside of any restart.

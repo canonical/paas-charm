@@ -3,6 +3,8 @@
 
 """Exceptions used by charms."""
 
+import ops
+
 
 class CharmConfigInvalidError(Exception):
     """Exception raised when a charm configuration is found to be invalid.
@@ -37,17 +39,26 @@ class MissingCharmLibraryError(Exception):
     """Raised when a required charm library is missing."""
 
 
-class RelationDataError(Exception):
-    """Raised when relation data is either unavailable, invalid or not usable.
+class RelationError(Exception):
+    """Base class for errors about a relation.
+
+    Observers of the ``pre_restart`` and ``post_restart`` events raise it, or a subclass of
+    it, to stop the restart of the workload because of a relation. The framework sets the
+    unit status to ``status_class`` with the message ``"<relation>: <message>"``, and tries
+    the restart again at the next ``update-status`` event. Charms and relations are
+    encouraged to subclass it for their own errors.
 
     Attrs:
         relation: The name of the relation with error.
+        status_class: The status the unit is set to. A subclass can set
+            ``ops.WaitingStatus`` when the problem is expected to clear by itself.
     """
 
     relation: str | None = None
+    status_class: type[ops.StatusBase] = ops.BlockedStatus
 
     def __init__(self, message: str, relation: str | None = None):
-        """Initialize a new instance of the RelationDataError exception.
+        """Initialize a new instance of the error.
 
         Args:
             message: Explanation of the error.
@@ -62,8 +73,29 @@ class RelationDataError(Exception):
         super().__init__(message)
 
 
+class RelationDataError(RelationError):
+    """Raised when relation data is either unavailable, invalid or not usable."""
+
+
 class InvalidRelationDataError(RelationDataError):
     """Raised when a relation data is invalid."""
+
+
+class RestartHookError(Exception):
+    """Base class for errors raised by observers of the restart events.
+
+    Observers of the ``pre_restart`` and ``post_restart`` events raise it, or a subclass of
+    it, to stop the restart of the workload for a reason that is not about one relation.
+    The framework sets the unit status to ``status_class`` with the message of the error,
+    and tries the restart again at the next ``update-status`` event. Charms are encouraged
+    to subclass it for their own errors.
+
+    Attrs:
+        status_class: The status the unit is set to. A subclass can set
+            ``ops.WaitingStatus`` when the problem is expected to clear by itself.
+    """
+
+    status_class: type[ops.StatusBase] = ops.BlockedStatus
 
 
 class InvalidCustomCOSDirectoryError(Exception):

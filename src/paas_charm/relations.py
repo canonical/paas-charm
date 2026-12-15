@@ -24,7 +24,12 @@ from dataclasses import dataclass
 
 import ops
 
-from paas_charm.exceptions import InvalidRelationDataError, RelationDataError
+from paas_charm.exceptions import (
+    InvalidRelationDataError,
+    RelationDataError,
+    RelationError,
+    RestartHookError,
+)
 
 __all__ = [
     "Context",
@@ -32,6 +37,8 @@ __all__ = [
     "CustomRelation",
     "InvalidRelationDataError",
     "RelationDataError",
+    "RelationError",
+    "RestartHookError",
 ]
 
 

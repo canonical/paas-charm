@@ -30,6 +30,8 @@ from paas_charm.exceptions import (
     CharmConfigInvalidError,
     CustomRelationError,
     RelationDataError,
+    RelationError,
+    RestartHookError,
 )
 from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.oauth import PaaSOAuthRequirer
@@ -120,6 +122,9 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         RabbitMQRelation,
         HttpProxyRelation,
     ]
+    # Unit-local state kept between hooks. ``stopped`` records that an observer of the
+    # restart events stopped the last restart, so that update-status tries it again.
+    _restart_state = ops.StoredState()
 
     @property
     @abc.abstractmethod
@@ -161,6 +166,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 framework.
         """
         super().__init__(framework)
+        self._restart_state.set_default(stopped=False)
         self._define_restart_events()
         self._framework_name = framework_name
         requires: dict[str, RelationMeta] = self.framework.meta.requires
@@ -666,17 +672,63 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             app.restart()
         except CharmConfigInvalidError as exc:
+            self._drop_unfinished_restart_events()
             logger.exception("Wrong Charm Configuration")
             self.update_app_and_unit_status(ops.BlockedStatus(exc.msg))
             return
         except RelationDataError as exc:
+            self._drop_unfinished_restart_events()
             logger.exception(
                 "%s relation data is either invalid, missing or unusable.", exc.relation
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
+        except (RelationError, RestartHookError) as exc:
+            self._drop_unfinished_restart_events()
+            self._stop_restart(exc)
+            return
 
+        self._restart_state.stopped = False
         self._set_active_unless_observers_set_status(restarting)
+
+    def _drop_unfinished_restart_events(self) -> None:
+        """Drop the restart events whose observers did not finish.
+
+        When an observer raises, ops keeps a notice for it and for the observers that did not
+        run yet. The framework catches the error, so the hook succeeds and ops commits the
+        notices. Without this, ops would run those observers again at the start of the next
+        hook, outside of any restart, and an error raised there would fail that hook.
+        """
+        # ops has no public API to list or drop notices.
+        storage = self.framework._storage  # pylint: disable=protected-access
+        dropped: set[str] = set()
+        for event_path, observer_path, method_name in list(storage.notices()):
+            if ops.Handle.from_path(event_path).kind in ("pre_restart", "post_restart"):
+                storage.drop_notice(event_path, observer_path, method_name)
+                dropped.add(event_path)
+        for event_path in dropped:
+            self.framework.drop_snapshot(ops.Handle.from_path(event_path))
+
+    def _stop_restart(self, exc: RelationError | RestartHookError) -> None:
+        """Report an error raised by an observer of the restart events.
+
+        The unit status is set to the ``status_class`` of the error. The restart is tried
+        again at the next ``update-status`` event.
+
+        Args:
+            exc: the error raised by the observer.
+        """
+        logger.exception("The restart of the workload was stopped: %s", exc)
+        message = f"{exc.relation}: {exc}" if isinstance(exc, RelationError) else str(exc)
+        status_class = exc.status_class
+        if not issubclass(status_class, (ops.BlockedStatus, ops.WaitingStatus)):
+            logger.warning(
+                "%s.status_class must be BlockedStatus or WaitingStatus, using BlockedStatus",
+                type(exc).__name__,
+            )
+            status_class = ops.BlockedStatus
+        self.update_app_and_unit_status(status_class(message))
+        self._restart_state.stopped = True
 
     def _set_active_unless_observers_set_status(self, restarting: ops.StatusBase) -> None:
         """Set the unit and the application to active unless an observer set their status.
@@ -756,7 +808,10 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
     def _on_update_status(self, _: ops.HookEvent) -> None:
         """Handle the update-status event."""
-        if self._database_migration.get_status() == DatabaseMigrationStatus.FAILED:
+        if (
+            self._database_migration.get_status() == DatabaseMigrationStatus.FAILED
+            or self._restart_state.stopped
+        ):
             self._reconcile()
         # Sometimes the ingress library doesn't properly handle pod
         # restarts,which can cause the IP field inside the ingress

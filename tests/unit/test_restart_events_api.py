@@ -12,6 +12,7 @@ from ops import pebble, testing
 from tests.unit.conftest import postgresql_relation
 from tests.unit.test_restart_events.src import charm as test_charm
 from tests.unit.test_restart_events.src.charm import (
+    ActiveStatusErrorCharm,
     AppSubclassCharm,
     BlockedPreRestartCharm,
     DeferringCharm,
@@ -20,8 +21,11 @@ from tests.unit.test_restart_events.src.charm import (
     FailedPreRestartCharm,
     InvalidConfigPreRestartCharm,
     LayerAmendingCharm,
+    RelationErrorPreRestartCharm,
     RestartEventsCharm,
+    RestartHookErrorPostRestartCharm,
     UnitOnlyStatusPostRestartCharm,
+    WaitingErrorPreRestartCharm,
     WaitingPostRestartCharm,
 )
 
@@ -91,8 +95,10 @@ def _base_state(
 def _clear_calls():
     """Clear the module-level recorder before and after each test."""
     test_charm.calls.clear()
+    test_charm.failing["active"] = True
     yield
     test_charm.calls.clear()
+    test_charm.failing["active"] = True
 
 
 def test_restart_events_run_once_in_order(context_factory, tmp_path):
@@ -295,3 +301,109 @@ def test_app_subclass_that_overrides_restart_keeps_the_events(context_factory, t
     plan = out.get_container(CONTAINER_NAME).plan
     assert "alive" in plan.checks
     assert plan.services[SERVICE_NAME].command == "test-command"
+
+
+def test_relation_error_blocks_with_the_relation_name(context_factory, tmp_path):
+    """
+    act: trigger a restart with a pre_restart observer that raises a subclass of RelationError.
+    assert: the unit is blocked with the relation name and the message, and the workload is
+    not restarted.
+    """
+    context = context_factory(RelationErrorPreRestartCharm)
+
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert out.unit_status == testing.BlockedStatus(
+        "example-db: the external service is not reachable"
+    )
+    container = out.get_container(CONTAINER_NAME)
+    assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.INACTIVE
+
+
+def test_waiting_error_is_retried_at_update_status(context_factory, tmp_path):
+    """
+    arrange: a pre_restart observer raises a RestartHookError subclass that asks for waiting.
+    act: trigger a restart, then run update-status once the condition has cleared.
+    assert: the first restart is stopped with a waiting status; update-status restarts the
+    workload and the unit becomes active.
+    """
+    context = context_factory(WaitingErrorPreRestartCharm)
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert out.unit_status == testing.WaitingStatus("waiting for the workload files")
+    container = out.get_container(CONTAINER_NAME)
+    assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.INACTIVE
+    assert not test_charm.calls
+
+    test_charm.failing["active"] = False
+    out = context.run(context.on.update_status(), out)
+
+    assert test_charm.calls == [PRE_RESTART_RECORD, POST_RESTART_RECORD]
+    assert out.unit_status == testing.ActiveStatus()
+    container = out.get_container(CONTAINER_NAME)
+    assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.ACTIVE
+
+
+def test_update_status_does_not_restart_after_a_successful_restart(context_factory, tmp_path):
+    """
+    arrange: a restart was stopped by an error and then succeeded.
+    act: run update-status.
+    assert: update-status does not restart the workload again.
+    """
+    context = context_factory(WaitingErrorPreRestartCharm)
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+    test_charm.failing["active"] = False
+    out = context.run(context.on.update_status(), out)
+    test_charm.calls.clear()
+
+    context.run(context.on.update_status(), out)
+
+    assert not test_charm.calls
+
+
+def test_restart_hook_error_from_post_restart_blocks(context_factory, tmp_path):
+    """
+    act: trigger a restart with a post_restart observer that raises RestartHookError.
+    assert: the unit and the application are blocked with the message of the error.
+    """
+    context = context_factory(RestartHookErrorPostRestartCharm)
+
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert out.unit_status == testing.BlockedStatus("the application bootstrap failed")
+    assert out.app_status == testing.BlockedStatus("the application bootstrap failed")
+
+
+def test_error_asking_for_active_status_blocks(context_factory, tmp_path):
+    """
+    act: trigger a restart with an observer that raises an error whose status class is active.
+    assert: the framework blocks the unit instead.
+    """
+    context = context_factory(ActiveStatusErrorCharm)
+
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert out.unit_status == testing.BlockedStatus("this must not look active")
+
+
+@pytest.mark.parametrize(
+    "charm_type",
+    [
+        pytest.param(BlockedPreRestartCharm, id="RelationDataError"),
+        pytest.param(InvalidConfigPreRestartCharm, id="CharmConfigInvalidError"),
+        pytest.param(RelationErrorPreRestartCharm, id="RelationError"),
+        pytest.param(WaitingErrorPreRestartCharm, id="RestartHookError-pre"),
+        pytest.param(RestartHookErrorPostRestartCharm, id="RestartHookError-post"),
+    ],
+)
+def test_caught_errors_leave_no_restart_event_behind(context_factory, tmp_path, charm_type):
+    """
+    act: trigger a restart with an observer that raises an error the framework handles.
+    assert: no restart event is left in storage, so ops does not run the observers again at
+    the start of the next hook, outside of any restart.
+    """
+    context = context_factory(charm_type)
+
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert not out.deferred

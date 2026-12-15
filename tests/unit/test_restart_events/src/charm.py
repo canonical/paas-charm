@@ -9,7 +9,12 @@ import ops
 
 from paas_charm.app import App
 from paas_charm.charm import RestartEvent
-from paas_charm.exceptions import CharmConfigInvalidError, RelationDataError
+from paas_charm.exceptions import (
+    CharmConfigInvalidError,
+    RelationDataError,
+    RelationError,
+    RestartHookError,
+)
 from tests.unit.test_charm.src.charm import TestCharm
 
 SERVICE_NAME = "test"
@@ -17,6 +22,8 @@ MARKER_PATH = pathlib.Path("/app/restart-marker")
 
 # Module-level recorder reset by the test suite before each scenario.
 calls: list[str] = []
+# Whether the observers of the error charms still raise. Reset by the test suite.
+failing = {"active": True}
 
 
 def record(phase: str, charm: TestCharm) -> None:
@@ -164,3 +171,51 @@ class AppSubclassCharm(RestartEventsCharm):
             workload_config=self._workload_config,
             database_migration=self._database_migration,
         )
+
+
+class ExternalServiceError(RelationError):
+    """A charm-specific relation error, as a relation author would define it."""
+
+
+class WorkloadNotReadyError(RestartHookError):
+    """A charm-specific error for a condition that clears by itself."""
+
+    status_class = ops.WaitingStatus
+
+
+class ActiveStatusError(RestartHookError):
+    """An error that asks for a status the framework does not accept."""
+
+    status_class = ops.ActiveStatus
+
+
+class RelationErrorPreRestartCharm(RestartEventsCharm):
+    """Charm whose pre_restart observer raises a subclass of RelationError."""
+
+    def _on_pre_restart(self, _event: RestartEvent) -> None:
+        if failing["active"]:
+            raise ExternalServiceError("the external service is not reachable", "example-db")
+        super()._on_pre_restart(_event)
+
+
+class WaitingErrorPreRestartCharm(RestartEventsCharm):
+    """Charm whose pre_restart observer raises a waiting RestartHookError until it clears."""
+
+    def _on_pre_restart(self, _event: RestartEvent) -> None:
+        if failing["active"]:
+            raise WorkloadNotReadyError("waiting for the workload files")
+        super()._on_pre_restart(_event)
+
+
+class RestartHookErrorPostRestartCharm(RestartEventsCharm):
+    """Charm whose post_restart observer raises RestartHookError."""
+
+    def _on_post_restart(self, _event: RestartEvent) -> None:
+        raise RestartHookError("the application bootstrap failed")
+
+
+class ActiveStatusErrorCharm(RestartEventsCharm):
+    """Charm whose post_restart observer raises an error asking for ActiveStatus."""
+
+    def _on_post_restart(self, _event: RestartEvent) -> None:
+        raise ActiveStatusError("this must not look active")
