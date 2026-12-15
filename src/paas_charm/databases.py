@@ -34,15 +34,7 @@ class PaaSDatabaseRelationData(BaseModel):
 
 
 class PaaSDatabaseRequires(DatabaseRequires):  # pylint: disable=too-many-ancestors
-    """Class to handle database relations.
-
-    Attrs:
-        database_type: Canonical database type (``mysql``, ``postgresql`` or ``mongodb``)
-            used as the connection URL scheme. Kept separate from ``relation_name``,
-            which is only the Juju endpoint name and need not name the database type.
-    """
-
-    database_type: str = ""
+    """Class to handle database relations."""
 
     def to_relation_data(self) -> PaaSDatabaseRelationData | None:
         """Convert the current state to relation data.
@@ -72,11 +64,10 @@ class PaaSDatabaseRequires(DatabaseRequires):  # pylint: disable=too-many-ancest
             logger.warning("Incorrect relation data from the data provider: %s", data)
             return None
 
-        scheme = self.database_type or self.relation_name
         database_name = data.get("database", self.database)
         endpoint = data["endpoints"].split(",")[0]
         return PaaSDatabaseRelationData(
-            uris=f"{scheme}://"
+            uris=f"{self.relation_name}://"
             f"{data['username']}:{data['password']}"
             f"@{endpoint}/{database_name}"
         )
@@ -120,10 +111,6 @@ class DatabaseRelation(CustomRelation):
             relation_name=self.relation_name,
             database_name=self.context.app_name,
         )
-        # The endpoint name is not necessarily the database type, e.g. a ``main-db``
-        # endpoint with the ``postgresql_client`` interface. The connection URL scheme
-        # must be the database type, not the endpoint name.
-        self._requirer.database_type = self.database_name
         # Matches the observer set used before the custom relations migration: a new
         # database or new endpoints re-run the migrations, a broken relation does not.
         # This intentionally does not observe the raw `relation_changed` event, because
@@ -228,9 +215,13 @@ def database_relation_classes(
 ) -> list[type[CustomRelation]]:
     """Build a built-in database relation class for each declared database endpoint.
 
-    Endpoints declared with any other interface are ignored: the database name is taken
-    from the interface, not the endpoint name, so an endpoint named after a database but
-    declared with a different interface is not a database relation.
+    Only endpoints named after the database type are handled: ``postgresql`` with the
+    ``postgresql_client`` interface, ``mysql`` with ``mysql_client`` and ``mongodb`` with
+    ``mongodb_client``. The endpoint name is used as the connection URL scheme, so an
+    endpoint declared with a supported database interface under another name, for
+    example ``main-db``, is logged as a warning and not handled. Endpoints declared with
+    any other interface are silently ignored, as before: an endpoint named after a
+    database but declared with a non-database interface is not a database relation.
 
     Args:
         interfaces: Declared endpoints mapped to their Juju interface names.
@@ -239,14 +230,25 @@ def database_relation_classes(
             :class:`DatabaseRelation`.
 
     Returns:
-        One database relation class per endpoint declared with a supported database
-        interface.
+        One database relation class per endpoint named after the database type of its
+        supported database interface.
     """
     base_class = base_class or DatabaseRelation
     classes: list[type[CustomRelation]] = []
     for endpoint, interface_name in interfaces.items():
         database_name = SUPPORTED_DB_INTERFACES.get(interface_name or "")
         if database_name is None:
+            continue
+        if endpoint != database_name:
+            logger.warning(
+                "Endpoint %r uses the %r interface but is not named %r, so paas-charm does "
+                "not handle it. Name the endpoint %r to have the charm manage this database "
+                "relation.",
+                endpoint,
+                interface_name,
+                database_name,
+                database_name,
+            )
             continue
         attributes = {
             "relation_name": endpoint,

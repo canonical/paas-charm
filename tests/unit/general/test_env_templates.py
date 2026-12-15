@@ -663,6 +663,37 @@ def test_database_template_fields(context_factory, flask_base_state):
     )
 
 
+def test_non_canonical_database_endpoint_is_not_handled(context_factory, flask_base_state, caplog):
+    """An endpoint using a database interface under another name is ignored with a warning."""
+    context = context_factory(
+        FlaskCharm,
+        requires={
+            "postgresql": None,
+            "main-db": {"interface": "postgresql_client", "optional": True, "limit": 1},
+        },
+    )
+    main_db = testing.Relation(
+        endpoint="main-db",
+        interface="postgresql_client",
+        remote_app_data={
+            "endpoints": "pg-host:5432",
+            "username": "u",
+            "password": "p",
+            "database": "app",
+        },
+    )
+    state = testing.State(
+        **{**flask_base_state, "relations": [*flask_base_state["relations"], main_db]}
+    )
+    with caplog.at_level(logging.WARNING, logger="paas_charm.databases"):
+        out = context.run(context.on.config_changed(), state)
+
+    assert out.unit_status == testing.ActiveStatus()
+    env = out.get_container("app").plan.services["flask"].environment
+    assert not [key for key in env if "_DB_CONNECT_STRING" in key]
+    assert "main-db" in caplog.text
+
+
 def test_template_namespaces(tmp_path):
     """Expose built-in relation fields under their endpoint names."""
     s3 = MagicMock(spec=S3Relation, relation_name="s3")

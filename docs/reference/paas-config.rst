@@ -371,6 +371,14 @@ absent, the variable is not set by the template and any existing variable with t
 is kept. The charm logs the unresolved references without logging values. A template only
 sets or overrides its own destination variable; the default environment variables generated
 for relations and charm configuration remain set (for example, setting ``DATABASE_URL``
+.. note::
+
+    Database relations are handled only for endpoints named ``postgresql``, ``mysql`` or
+    ``mongodb`` that use the matching ``postgresql_client``, ``mysql_client`` or
+    ``mongodb_client`` interface. An endpoint that uses one of these interfaces under another
+    name, for example ``main-db``, is not handled: the charm logs a warning and does not set
+    its database environment variables or template fields.
+
 does not remove ``POSTGRESQL_DB_CONNECT_STRING``).
 
 When the charm initializes, it validates all templates and fails the hook with

@@ -3,6 +3,7 @@
 
 """Unit tests for the internal built-in relation classes."""
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -15,7 +16,6 @@ from pydantic import ValidationError
 from paas_charm.databases import (
     DatabaseRelation,
     PaaSDatabaseRelationData,
-    PaaSDatabaseRequires,
     database_relation_classes,
 )
 from paas_charm.exceptions import InvalidRelationDataError, RelationDataError
@@ -643,6 +643,22 @@ def test_database_relation_not_ready_without_data(optional):
     assert exc.value.relation == "postgresql"
 
 
+def test_database_relation_not_ready_names_the_endpoint():
+    """
+    arrange: A DatabaseRelation for a ``main-db`` endpoint with no database data.
+    act: Call ensure_ready.
+    assert: The message names the Juju endpoint, not the database type, so the
+        operator can tell which relation is incomplete.
+    """
+    relation = _make_database_relation(MagicMock(), DatabaseRelation, "main-db")
+    relation.database_name = "postgresql"
+    relation._requirer.to_relation_data.return_value = None
+    with pytest.raises(RelationDataError, match="main-db relation data is not ready") as exc:
+        relation.ensure_ready()
+    assert "postgresql relation data is not ready" not in str(exc.value)
+    assert exc.value.relation == "main-db"
+
+
 def test_database_relation_ensure_ready_wraps_invalid_data():
     """
     arrange: A DatabaseRelation whose requirer raises on invalid relation data.
@@ -679,12 +695,12 @@ def test_database_relation_ensure_ready_when_not_configured():
 )
 def test_database_relation_classes_use_interface_name(interface_name, database_name):
     """
-    arrange: A charm metadata declaring a database endpoint with the given interface.
+    arrange: A charm metadata declaring the canonical database endpoint with its interface.
     act: Build the built-in database relation classes.
     assert: The endpoint class carries the endpoint, interface and database name.
     """
-    ((relation_class),) = database_relation_classes({"main-db": interface_name})
-    assert relation_class.relation_name == "main-db"
+    ((relation_class),) = database_relation_classes({database_name: interface_name})
+    assert relation_class.relation_name == database_name
     assert relation_class.interface_name == interface_name
     assert relation_class.database_name == database_name
 
@@ -704,15 +720,70 @@ def test_database_relation_classes_skip_other_interfaces():
     )
 
 
-def test_database_relation_classes_take_database_name_from_interface():
+def test_database_relation_classes_skip_endpoint_named_after_another_database():
     """
-    arrange: A charm metadata declaring an endpoint named after a different database.
+    arrange: A charm metadata declaring an endpoint named after a different database
+        than the one its interface provides.
     act: Build the built-in database relation classes.
-    assert: The database name follows the interface, not the endpoint name.
+    assert: No database relation class is built for the mismatched endpoint.
     """
-    ((relation_class),) = database_relation_classes({"postgresql": "mysql_client"})
-    assert relation_class.relation_name == "postgresql"
-    assert relation_class.database_name == "mysql"
+    assert database_relation_classes({"postgresql": "mysql_client"}) == []
+
+
+@pytest.mark.parametrize(
+    "endpoint, interface_name, database_name",
+    [
+        pytest.param("main-db", "postgresql_client", "postgresql", id="main-db"),
+        pytest.param("main-mysql", "mysql_client", "mysql", id="main-mysql"),
+        pytest.param("postgresql", "mysql_client", "mysql", id="postgresql-with-mysql"),
+    ],
+)
+def test_database_relation_classes_warn_on_non_canonical_endpoint(
+    endpoint, interface_name, database_name, caplog
+):
+    """
+    arrange: A charm metadata declaring a database interface under another endpoint name.
+    act: Build the built-in database relation classes.
+    assert: No class is built and one warning names the endpoint and the canonical name.
+    """
+    with caplog.at_level(logging.WARNING, logger="paas_charm.databases"):
+        assert database_relation_classes({endpoint: interface_name}) == []
+    warnings = [
+        record
+        for record in caplog.records
+        if record.levelno == logging.WARNING and record.name == "paas_charm.databases"
+    ]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert endpoint in message
+    assert database_name in message
+
+
+def test_database_relation_classes_handles_canonical_endpoints_without_warning(caplog):
+    """
+    arrange: A charm metadata declaring the canonical database endpoints and an S3
+        endpoint.
+    act: Build the built-in database relation classes.
+    assert: One class per canonical database endpoint is built and nothing is warned about.
+    """
+    classes = database_relation_classes(
+        {
+            "postgresql": "postgresql_client",
+            "mysql": "mysql_client",
+            "mongodb": "mongodb_client",
+            "s3": "s3",
+        }
+    )
+    assert [relation_class.relation_name for relation_class in classes] == [
+        "postgresql",
+        "mysql",
+        "mongodb",
+    ]
+    assert not [
+        record
+        for record in caplog.records
+        if record.levelno == logging.WARNING and record.name == "paas_charm.databases"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1073,73 +1144,3 @@ def test_database_relation_setup_observes_lifecycle_events():
     # `DatabaseRequires` emits the events above from the raw relation_changed hook, so
     # observing it too would reconcile twice per provider update.
     assert changed not in observed
-
-
-@pytest.mark.parametrize(
-    "relation_name, database_type, endpoint_data, expected_uri",
-    [
-        pytest.param(
-            "postgresql",
-            "postgresql",
-            {"endpoints": "test-postgresql:5432", "username": "u", "password": "p"},
-            "postgresql://u:p@test-postgresql:5432/test-app",
-            id="endpoint named after the database type",
-        ),
-        pytest.param(
-            "main-db",
-            "postgresql",
-            {"endpoints": "test-postgresql:5432", "username": "u", "password": "p"},
-            "postgresql://u:p@test-postgresql:5432/test-app",
-            id="endpoint named differently from the database type",
-        ),
-        pytest.param(
-            "main-db",
-            "mongodb",
-            {
-                "database": "test-db",
-                "endpoints": "test-mongo:27017,test-mongo-2:27017",
-                "username": "u",
-                "password": "p",
-            },
-            "mongodb://u:p@test-mongo:27017/test-db",
-            id="database name from the provider",
-        ),
-    ],
-)
-def test_paas_database_requires_uses_database_type_as_scheme(
-    relation_name, database_type, endpoint_data, expected_uri, monkeypatch
-):
-    """
-    arrange: A database requirer for an endpoint whose name may differ from the database type.
-    act: to_relation_data is called for a provider publishing connection fields.
-    assert: The URI scheme is the database type, not the endpoint name.
-    """
-    requirer = PaaSDatabaseRequires.__new__(PaaSDatabaseRequires)
-    requirer.relation_name = relation_name
-    requirer.database = "test-app"
-    requirer.database_type = database_type
-    monkeypatch.setattr(
-        requirer, "fetch_relation_data", MagicMock(return_value={"0": endpoint_data})
-    )
-    assert requirer.to_relation_data() == PaaSDatabaseRelationData(uris=expected_uri)
-
-
-def test_database_relation_setup_passes_database_type_to_requirer():
-    """
-    arrange: A DatabaseRelation for a ``main-db`` endpoint with the postgresql interface.
-    act: Call setup.
-    assert: The requirer knows the database type separately from the endpoint name.
-    """
-    charm_mock = MagicMock()
-    relation = DatabaseRelation.__new__(DatabaseRelation)
-    relation.relation_name = "main-db"
-    relation.database_name = "postgresql"
-    relation._charm = charm_mock
-    relation._context = MagicMock(app_name="test-app")
-    relation._requirer = None
-    with patch("paas_charm.databases.PaaSDatabaseRequires") as requirer_class:
-        relation.setup(MagicMock())
-    requirer_class.assert_called_once_with(
-        charm_mock, relation_name="main-db", database_name="test-app"
-    )
-    assert requirer_class.return_value.database_type == "postgresql"
