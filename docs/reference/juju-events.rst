@@ -226,8 +226,9 @@ When an observer raises ``RelationError`` or ``RestartBlockedError``:
 * the restart stops: if the error is raised in ``pre_restart``, the migrations do not run and
   the workload is not restarted;
 * the unit is blocked with the message of the error;
-* the restart is tried again at the next ``update-status`` event, and also on any other event
-  that restarts the workload.
+* the restart is tried again at the next event that restarts the workload, for example
+  ``config-changed``, a relation change or a secret change. ``update-status`` does not restart
+  the workload, so a unit stays blocked until such an event happens.
 
 For example:
 
@@ -249,8 +250,7 @@ For example:
 
 ``RelationDataError`` is a subclass of ``RelationError``, so raised from an observer it
 behaves like any ``RelationError``. ``CharmConfigInvalidError`` raised from an observer blocks
-the unit but the restart is not tried again at ``update-status``; use ``RestartBlockedError``
-instead.
+the unit with the message. Use ``RestartBlockedError`` instead.
 
 Any other exception fails the hook, like ``RestartFailedError``.
 

@@ -140,9 +140,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         RabbitMQRelation,
         HttpProxyRelation,
     ]
-    # Unit-local state kept between hooks. ``stopped`` records that an observer of the
-    # restart events stopped the last restart, so that update-status tries it again.
-    _restart_state = ops.StoredState()
 
     @property
     @abc.abstractmethod
@@ -184,7 +181,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 framework.
         """
         super().__init__(framework)
-        self._restart_state.set_default(stopped=False)
         self._define_restart_events()
         self._framework_name = framework_name
         requires: dict[str, RelationMeta] = self.framework.meta.requires
@@ -713,7 +709,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             logger.exception("The restart of the workload failed")
             raise
 
-        self._restart_state.stopped = False
         self._set_active_after_restart()
 
     def _emit_restart_event(self, bound_event: ops.BoundEvent) -> None:
@@ -756,7 +751,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         """Report an error raised by an observer of the restart events.
 
         The unit is blocked with the message of the error. The restart is tried
-        again at the next ``update-status`` event.
+        again at the next event that restarts the workload.
 
         Args:
             exc: the error raised by the observer.
@@ -764,7 +759,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         logger.exception("The restart of the workload was stopped: %s", exc)
         message = f"{exc.relation}: {exc}" if isinstance(exc, RelationError) else str(exc)
         self.update_app_and_unit_status(ops.BlockedStatus(message))
-        self._restart_state.stopped = True
 
     def _set_active_after_restart(self) -> None:
         """Set the unit and the application to active after a successful restart.
@@ -837,10 +831,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
     def _on_update_status(self, _: ops.HookEvent) -> None:
         """Handle the update-status event."""
-        if (
-            self._database_migration.get_status() == DatabaseMigrationStatus.FAILED
-            or self._restart_state.stopped
-        ):
+        if self._database_migration.get_status() == DatabaseMigrationStatus.FAILED:
             self._reconcile()
         # Sometimes the ingress library doesn't properly handle pod
         # restarts,which can cause the IP field inside the ingress

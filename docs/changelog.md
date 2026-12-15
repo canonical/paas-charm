@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workload. The charm and its custom relations can observe them to run work in the workload
   container before the database migrations or after the workload service has been restarted.
 * feat: Add errors for observers of the restart events. `RelationError` and
-  `RestartBlockedError` stop the restart and block the unit; the restart is tried again at the next
-  `update-status`. `RestartFailedError` fails the hook so the unit goes to error state.
+  `RestartBlockedError` stop the restart and block the unit; the restart is tried again at the next event
+  that restarts the workload. `RestartFailedError` fails the hook so the unit goes to error state.
   `RestartBlockedError` and `RestartFailedError` share the base `RestartHookError`.
   `RelationDataError` is now a subclass of `RelationError`.
 * fix: Reconcile the workload when the `saml` relation is broken, so that stale `SAML_*`

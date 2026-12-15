@@ -309,11 +309,11 @@ def test_relation_error_blocks_with_the_relation_name(context_factory, tmp_path)
     assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.INACTIVE
 
 
-def test_blocked_error_is_retried_at_update_status(context_factory, tmp_path):
+def test_blocked_error_is_retried_at_the_next_event(context_factory, tmp_path):
     """
     arrange: a pre_restart observer raises a RestartBlockedError subclass until it clears.
-    act: trigger a restart, then run update-status once the condition has cleared.
-    assert: the first restart is stopped with a blocked status; update-status restarts the
+    act: trigger a restart, then a later event once the condition has cleared.
+    assert: the first restart is stopped with a blocked status; the next event restarts the
     workload and the unit becomes active.
     """
     context = context_factory(ClearingErrorPreRestartCharm)
@@ -325,29 +325,12 @@ def test_blocked_error_is_retried_at_update_status(context_factory, tmp_path):
     assert not test_charm.calls
 
     test_charm.failing["active"] = False
-    out = context.run(context.on.update_status(), out)
+    out = context.run(context.on.config_changed(), out)
 
     assert test_charm.calls == [PRE_RESTART_RECORD, POST_RESTART_RECORD]
     assert out.unit_status == testing.ActiveStatus()
     container = out.get_container(CONTAINER_NAME)
     assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.ACTIVE
-
-
-def test_update_status_does_not_restart_after_a_successful_restart(context_factory, tmp_path):
-    """
-    arrange: a restart was stopped by an error and then succeeded.
-    act: run update-status.
-    assert: update-status does not restart the workload again.
-    """
-    context = context_factory(ClearingErrorPreRestartCharm)
-    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
-    test_charm.failing["active"] = False
-    out = context.run(context.on.update_status(), out)
-    test_charm.calls.clear()
-
-    context.run(context.on.update_status(), out)
-
-    assert not test_charm.calls
 
 
 def test_restart_hook_error_from_post_restart_blocks(context_factory, tmp_path):
@@ -399,14 +382,15 @@ def test_restart_failed_error_fails_the_hook(context_factory, tmp_path):
     assert isinstance(exc_info.value.__cause__, RestartFailedError)
 
 
-def test_relation_data_error_from_observer_is_retried(context_factory, tmp_path):
+def test_relation_data_error_from_observer_blocks_with_relation_name(context_factory, tmp_path):
     """
-    arrange: a pre_restart observer raises RelationDataError.
-    act: trigger a restart, then run update-status.
-    assert: update-status tries the restart again, like for any RelationError.
+    act: trigger a restart with a pre_restart observer that raises RelationDataError.
+    assert: the unit is blocked with the relation name and the message.
     """
     context = context_factory(BlockedPreRestartCharm)
-    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
-    stored = next(s for s in out.stored_states if s.name == "_restart_state")
 
-    assert stored.content["stopped"] is True
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert out.unit_status == testing.BlockedStatus(
+        "example-db: the external service is not reachable"
+    )
