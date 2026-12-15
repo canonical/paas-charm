@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subclass sets `status_class = ops.WaitingStatus`); the restart is tried again at the next
   `update-status`. `RestartFailedError` fails the hook so the unit goes to error state.
   `RestartBlockedError` and `RestartFailedError` share the base `RestartHookError`.
-  `RelationDataError` is now a subclass of `RelationError` and keeps its behaviour.
+  `RelationDataError` is now a subclass of `RelationError`.
 * fix: Reconcile the workload when the `saml` relation is broken, so that stale `SAML_*`
   environment variables and the Spring Boot signing certificate file are removed.
 * refactor: Spring Boot writes its SAML signing certificate when `pre_restart` is emitted,

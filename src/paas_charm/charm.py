@@ -99,6 +99,23 @@ class RestartEvent(ops.EventBase):
         )
 
 
+class _RestartStoppedError(Exception):
+    """An observer of the restart events stopped the restart.
+
+    Attrs:
+        error: the error raised by the observer.
+    """
+
+    def __init__(self, error: RelationError | RestartBlockedError):
+        """Initialize the error.
+
+        Args:
+            error: the error raised by the observer.
+        """
+        super().__init__(str(error))
+        self.error = error
+
+
 class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-attributes
     """PaasCharm base charm service mixin.
 
@@ -672,9 +689,14 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             self.update_app_and_unit_status(restarting)
             app = self._create_app()
             app.set_restart_hooks(
-                pre_restart=self.on.pre_restart.emit, post_restart=self.on.post_restart.emit
+                pre_restart=lambda: self._emit_restart_event(self.on.pre_restart),
+                post_restart=lambda: self._emit_restart_event(self.on.post_restart),
             )
             app.restart()
+        except _RestartStoppedError as exc:
+            self._drop_unfinished_restart_events()
+            self._stop_restart(exc.error)
+            return
         except CharmConfigInvalidError as exc:
             self._drop_unfinished_restart_events()
             logger.exception("Wrong Charm Configuration")
@@ -687,16 +709,30 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
-        except (RelationError, RestartBlockedError) as exc:
-            self._drop_unfinished_restart_events()
-            self._stop_restart(exc)
-            return
         except RestartFailedError:
             logger.exception("The restart of the workload failed")
             raise
 
         self._restart_state.stopped = False
         self._set_active_unless_observers_set_status(restarting)
+
+    def _emit_restart_event(self, bound_event: ops.BoundEvent) -> None:
+        """Emit a restart event and mark the errors raised by its observers.
+
+        A ``RelationError``, including ``RelationDataError``, or a ``RestartBlockedError``
+        raised by an observer is wrapped, so that ``_reconcile`` can tell it apart from the
+        same error raised by the readiness checks or by ``gen_environment()``.
+
+        Args:
+            bound_event: the event to emit.
+
+        Raises:
+            _RestartStoppedError: an observer stopped the restart.
+        """
+        try:
+            bound_event.emit()
+        except (RelationError, RestartBlockedError) as exc:
+            raise _RestartStoppedError(exc) from exc
 
     def _drop_unfinished_restart_events(self) -> None:
         """Drop the restart events whose observers did not finish.

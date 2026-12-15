@@ -165,7 +165,9 @@ def test_pre_restart_relation_data_error_blocks_and_stops_the_restart(context_fa
     )
 
     assert not test_charm.calls
-    assert out.unit_status == testing.BlockedStatus("the external service is not reachable")
+    assert out.unit_status == testing.BlockedStatus(
+        "example-db: the external service is not reachable"
+    )
     container = out.get_container(CONTAINER_NAME)
     assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.INACTIVE
     assert not container.get_filesystem(context).joinpath(MARKER_PATH).exists()
@@ -422,3 +424,16 @@ def test_restart_failed_error_fails_the_hook(context_factory, tmp_path):
         context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
 
     assert isinstance(exc_info.value.__cause__, RestartFailedError)
+
+
+def test_relation_data_error_from_observer_is_retried(context_factory, tmp_path):
+    """
+    arrange: a pre_restart observer raises RelationDataError.
+    act: trigger a restart, then run update-status.
+    assert: update-status tries the restart again, like for any RelationError.
+    """
+    context = context_factory(BlockedPreRestartCharm)
+    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+    stored = next(s for s in out.stored_states if s.name == "_restart_state")
+
+    assert stored.content["stopped"] is True

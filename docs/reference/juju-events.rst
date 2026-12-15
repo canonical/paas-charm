@@ -252,9 +252,10 @@ A subclass that expects the problem to clear by itself can report waiting instea
 ``status_class`` can be ``ops.BlockedStatus`` or ``ops.WaitingStatus``. Any other status is
 replaced with blocked.
 
-``RelationDataError`` is a subclass of ``RelationError``. Raised from an observer, it keeps
-the behaviour it has elsewhere: the unit is blocked with the message, and the restart is not
-tried again at ``update-status``. ``CharmConfigInvalidError`` behaves the same way.
+``RelationDataError`` is a subclass of ``RelationError``, so raised from an observer it
+behaves like any ``RelationError``. ``CharmConfigInvalidError`` raised from an observer blocks
+the unit but the restart is not tried again at ``update-status``; use ``RestartBlockedError``
+instead.
 
 Any other exception fails the hook, like ``RestartFailedError``.
 
