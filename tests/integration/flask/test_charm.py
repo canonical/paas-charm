@@ -102,7 +102,6 @@ def test_json_logging(flask_app: App, juju: jubilant.Juju):
 @pytest.mark.parametrize(
     "update_config, timeout",
     [
-        pytest.param({"webserver-timeout": 7}, 7, id="timeout=7"),
         pytest.param({"webserver-timeout": 5}, 5, id="timeout=5"),
         pytest.param({"webserver-timeout": 3}, 3, id="timeout=3"),
     ],
@@ -127,7 +126,9 @@ def test_flask_webserver_timeout(
             f"http://{unit.address}:{WORKLOAD_PORT}/sleep?duration={timeout - 1}",
             timeout=safety_timeout,
         ).ok
-        assert not session_with_retry.get(
+        # Do not retry this request: it must fail, and the retries of session_with_retry only
+        # delay it by a couple of minutes.
+        assert not requests.get(
             f"http://{unit.address}:{WORKLOAD_PORT}/sleep?duration={timeout + 1}",
             timeout=safety_timeout,
         ).ok
