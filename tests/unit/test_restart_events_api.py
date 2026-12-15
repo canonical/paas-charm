@@ -26,7 +26,6 @@ from tests.unit.test_restart_events.src.charm import (
     RestartEventsCharm,
     RestartFailedPostRestartCharm,
     RestartHookErrorPostRestartCharm,
-    UnitOnlyStatusPostRestartCharm,
     WaitingPostRestartCharm,
 )
 
@@ -216,31 +215,18 @@ def test_failed_post_restart_observer_fails_the_hook(context_factory, tmp_path):
     assert test_charm.calls == [PRE_RESTART_RECORD, POST_RESTART_RECORD]
 
 
-def test_post_restart_observer_status_is_kept(context_factory, tmp_path):
+def test_post_restart_observer_status_is_overwritten(context_factory, tmp_path):
     """
     act: trigger a restart with a post_restart observer that sets a waiting status.
-    assert: the status is kept and the unit is not set to active.
+    assert: the status is overwritten and the unit and application are active.
     """
     context = context_factory(WaitingPostRestartCharm)
 
     out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
 
     assert test_charm.calls == [PRE_RESTART_RECORD, POST_RESTART_RECORD]
-    assert out.unit_status == testing.WaitingStatus("Waiting for the application to answer")
-    assert out.app_status == testing.WaitingStatus("Waiting for the application to answer")
-
-
-def test_post_restart_observer_unit_status_is_kept(context_factory, tmp_path):
-    """
-    act: trigger a restart with a post_restart observer that sets only the unit status.
-    assert: the unit status is kept and the application status is left alone.
-    """
-    context = context_factory(UnitOnlyStatusPostRestartCharm)
-
-    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
-
-    assert out.unit_status == testing.BlockedStatus("application bootstrap failed")
-    assert out.app_status == testing.MaintenanceStatus("Preparing service for restart")
+    assert out.unit_status == testing.ActiveStatus()
+    assert out.app_status == testing.ActiveStatus()
 
 
 def test_restart_event_cannot_be_deferred(context_factory, tmp_path):

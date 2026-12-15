@@ -714,7 +714,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             raise
 
         self._restart_state.stopped = False
-        self._set_active_unless_observers_set_status(restarting)
+        self._set_active_after_restart()
 
     def _emit_restart_event(self, bound_event: ops.BoundEvent) -> None:
         """Emit a restart event and mark the errors raised by its observers.
@@ -766,21 +766,14 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         self.update_app_and_unit_status(ops.BlockedStatus(message))
         self._restart_state.stopped = True
 
-    def _set_active_unless_observers_set_status(self, restarting: ops.StatusBase) -> None:
-        """Set the unit and the application to active unless an observer set their status.
+    def _set_active_after_restart(self) -> None:
+        """Set the unit and the application to active after a successful restart.
 
-        Observers of the restart events may set a status to report that the workload is
-        waiting or blocked. Such a status is kept.
-
-        Args:
-            restarting: the maintenance status that was set before the restart.
+        Observers of the restart events report a problem by raising one of the restart errors,
+        not by setting a status.
         """
-        if self.unit.status != restarting:
-            # An observer set the unit status.
-            return
         self.unit.status = ops.ActiveStatus()
-        # Only the leader unit is allowed to read the application status.
-        if self.unit.is_leader() and self.app.status == restarting:
+        if self.unit.is_leader():
             self.app.status = ops.ActiveStatus()
 
     def _gen_environment(self) -> dict[str, str]:

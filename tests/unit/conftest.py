@@ -54,7 +54,6 @@ from tests.unit.test_restart_events.src.charm import (
     RestartEventsCharm,
     RestartFailedPostRestartCharm,
     RestartHookErrorPostRestartCharm,
-    UnitOnlyStatusPostRestartCharm,
     WaitingPostRestartCharm,
 )
 
@@ -77,7 +76,6 @@ CHARM_ROOTS = {
             FailedPreRestartCharm,
             FailedPostRestartCharm,
             WaitingPostRestartCharm,
-            UnitOnlyStatusPostRestartCharm,
             AppSubclassCharm,
             DeferringCharm,
             ExtendedEventsCharm,

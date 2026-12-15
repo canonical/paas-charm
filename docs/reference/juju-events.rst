@@ -202,9 +202,9 @@ The events run on every unit. An observer that must run on the leader only check
 Status and errors
 -----------------
 
-The framework sets the unit to active after the restart unless an observer of the events sets
-the unit status to something else. Use a waiting or blocked status to report that the workload
-is not ready after the restart.
+Observers must not set the unit or application status. The framework overwrites any status an
+observer sets. After a restart without an error, the unit and the application are active. To
+report a problem, an observer raises one of the errors below.
 
 To stop a restart, an observer raises an error. paas-charm provides these base classes.
 Define a subclass for each error of your charm and raise it.

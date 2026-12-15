@@ -107,18 +107,11 @@ class FailedPostRestartCharm(RestartEventsCharm):
 
 
 class WaitingPostRestartCharm(RestartEventsCharm):
-    """Charm whose post_restart observer sets the unit and application status."""
+    """Charm whose post_restart observer sets a status, which the framework overwrites."""
 
     def _on_post_restart(self, _event: RestartEvent) -> None:
         record("post_restart", self)
         self.update_app_and_unit_status(ops.WaitingStatus("Waiting for the application to answer"))
-
-
-class UnitOnlyStatusPostRestartCharm(RestartEventsCharm):
-    """Charm whose post_restart observer sets only the unit status."""
-
-    def _on_post_restart(self, _event: RestartEvent) -> None:
-        self.unit.status = ops.BlockedStatus("application bootstrap failed")
 
 
 class DeferringCharm(RestartEventsCharm):
