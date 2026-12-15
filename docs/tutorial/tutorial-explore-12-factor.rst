@@ -23,6 +23,8 @@ and charm definitions that the extension generates for you. By the end, you'll
 know which parts of the 12-factor methodology the tooling handles, which parts
 it leaves to you, and where each piece lives.
 
+.. vale off
+
 .. mermaid::
 
     flowchart LR
@@ -89,6 +91,8 @@ it leaves to you, and where each piece lives.
     %% -- Apply Group Styles --
     class S1,S2,S3,S4,S5 groupContainer
     class Tutorial tutorialContainer
+
+.. vale on
 
 .. note::
 
@@ -440,7 +444,7 @@ Expand the charm's extensions and save the result:
 Look for these parts of the charm definition:
 
 - ``containers`` and ``resources`` show how the rock enters the charm as an image
-  resource, so thta the charm can deploy your app.
+  resource, so that the charm can deploy your app.
 - ``requires`` and ``provides`` show the relations the charm can form with other
   charms, such as ingress and logging.
 - ``config`` provide the options an operator can set with ``juju config`` after
