@@ -158,7 +158,7 @@ Launch an Ubuntu 26.04 VM named ``tutorial-12f-dev``:
 .. code-block:: bash
 
     multipass launch --cpus 4 --disk 10G --memory 4G --name tutorial-12f-dev 26.04
-    multipass shell 12f-dev
+    multipass shell tutorial-12f-dev
 
 Unless stated otherwise, work entirely within the VM from now on.
 
@@ -341,7 +341,7 @@ Run the app:
 
     flask run -p 8000
 
-Open a second terminal, run ``multipass shell 12f-dev`` to enter the VM, and
+Open a second terminal, run ``multipass shell tutorial-12f-dev`` to enter the VM, and
 send a request to the app:
 
 .. code-block:: bash
@@ -569,12 +569,12 @@ Now we have a clear picture of the basic building blocks of the
       - How the app runs inside the charm
       - Before you pack the charm
     * - ``charmcraft.yaml``
-      - What an operator can deploy, relate, and configure
+      - What an operator can deploy, integrate, and configure
       - Before you pack the charm; its options with ``juju config`` after
         deployment
 
-We also discovered some of the twelve factors in our exploration, explicitly
-pointing out the first seven factors:
+We also discovered some of the twelve factors in our exploration,
+specifically the first seven factors:
 
 .. list-table::
     :header-rows: 1
@@ -583,25 +583,25 @@ pointing out the first seven factors:
     * - Factor
       - Where you saw it
       - Handled by
-    * - I. Codebase
+    * - 1. Codebase
       - The rock and the charm in one project directory
       - You
-    * - II. Dependencies
+    * - 2. Dependencies
       - The ``requirements.txt`` file the extension requires
       - Extension
-    * - III. Config
+    * - 3. Config
       - The charm's ``config`` options, and ``paas-config.yaml``
       - Extension and you
-    * - IV. Backing services
+    * - 4. Backing services
       - The ``postgresql`` relation
       - You
-    * - V. Build, release, run
+    * - 5. Build, release, run
       - The rock's ``parts`` and ``services``; the rock as a charm resource
       - Extension
-    * - VI. Processes
+    * - 6. Processes
       - The single Gunicorn service in the rock, running as ``_daemon_``
       - Extension
-    * - VII. Port binding
+    * - 7. Port binding
       - The ``port`` setting in ``paas-config.yaml``
       - Extension
 
@@ -644,4 +644,4 @@ Exit the VM and delete it:
 .. code-block:: bash
 
     exit
-    multipass delete --purge 12f-dev
+    multipass delete --purge tutorial-12f-dev
