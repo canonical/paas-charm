@@ -111,6 +111,11 @@ config:
     secret-test:
       description: A test configuration option for testing user provided Juju secrets.
       type: secret
+    admin-password:
+      description: >-
+        Password for the example admin application. The Juju secret should contain
+        an entry named "password".
+      type: secret
     foo-str:
       description: A test configuration option for string environment variable mapping.
       type: string
@@ -130,7 +135,7 @@ requires:
   ingress:
     interface: ingress
     limit: 1
-  metrics-ingress:
+  admin-ingress:
     interface: ingress
     optional: True
     limit: 1

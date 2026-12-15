@@ -111,11 +111,23 @@ services from the same charm. The ``ingress`` endpoint is the primary ingress us
 or OAuth readiness. Every ingress endpoint asks the ingress provider to strip the
 matched path prefix before forwarding requests, like the primary ingress.
 
+The following example exposes a separate, password-protected admin application on workload
+port ``8001`` through ``admin-ingress``. The primary ``ingress`` endpoint continues to route
+to the user application on its application port. The workload must provide the admin listener;
+this setting does not start a service.
+
 .. code-block:: yaml
 
     relations:
-      metrics-ingress:
-        port: 9102
+      admin-ingress:
+        port: 8001
+
+.. note::
+
+    Do not use ingress as a Prometheus scrape target for per-unit metrics. Ingress can route
+    consecutive requests to different units, so scraping through it provides an incomplete and
+    inconsistent view of those metrics. Use the Prometheus integration and the targets described
+    in :ref:`ref_paas_config_prometheus` instead.
 
 .. list-table::
    :header-rows: 1

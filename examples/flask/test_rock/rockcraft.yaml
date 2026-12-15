@@ -12,7 +12,26 @@ platforms:
 extensions:
   - flask-framework
 
+parts:
+  flask-framework.install-app:
+    stage:
+      - app/app.py
+      - app/admin.py
+      - app/templates
+    prime:
+      - app/app.py
+      - app/admin.py
+      - app/templates
+
 services:
+  # The -worker suffix makes paas-charm pass the charm configuration environment,
+  # including ADMIN_PASSWORD, to this service.
+  admin-worker:
+    override: replace
+    command: /bin/python3 -m gunicorn --bind 0.0.0.0:8001 admin:app
+    startup: enabled
+    user: _daemon_
+    working-dir: /app
   celery-worker:
     override: replace
     command: celery -A app:celery_app worker -c 2 --loglevel DEBUG
