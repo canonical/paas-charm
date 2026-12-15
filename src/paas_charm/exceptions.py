@@ -82,13 +82,20 @@ class InvalidRelationDataError(RelationDataError):
 
 
 class RestartHookError(Exception):
-    """Base class for errors raised by observers of the restart events.
+    """Base class for the errors raised by observers of the restart events.
 
-    Observers of the ``pre_restart`` and ``post_restart`` events raise it, or a subclass of
-    it, to stop the restart of the workload for a reason that is not about one relation.
-    The framework sets the unit status to ``status_class`` with the message of the error,
-    and tries the restart again at the next ``update-status`` event. Charms are encouraged
-    to subclass it for their own errors.
+    Do not raise it directly. Raise a subclass of :class:`RestartBlockedError` or of
+    :class:`RestartFailedError`, depending on how the unit must react.
+    """
+
+
+class RestartBlockedError(RestartHookError):
+    """Raised by an observer of the restart events to stop the restart and block the unit.
+
+    Use it for a problem that is not about one relation, such as the application or the
+    charm configuration. The framework sets the unit status to ``status_class`` with the
+    message of the error, and tries the restart again at the next ``update-status`` event.
+    Charms are encouraged to subclass it for their own errors.
 
     Attrs:
         status_class: The status the unit is set to. A subclass can set
@@ -96,6 +103,17 @@ class RestartHookError(Exception):
     """
 
     status_class: type[ops.StatusBase] = ops.BlockedStatus
+
+
+class RestartFailedError(RestartHookError):
+    """Raised by an observer of the restart events to fail the hook.
+
+    The framework logs the error and lets it fail the hook, so Juju puts the unit in error
+    state and retries the hook. ``ops`` keeps nothing of the failed hook, so the retried hook
+    runs the restart from the beginning. Use it for a problem that a retry can solve and that
+    must not be hidden behind a status. Charms are encouraged to subclass it for their own
+    errors.
+    """
 
 
 class InvalidCustomCOSDirectoryError(Exception):

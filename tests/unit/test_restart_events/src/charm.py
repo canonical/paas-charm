@@ -13,7 +13,8 @@ from paas_charm.exceptions import (
     CharmConfigInvalidError,
     RelationDataError,
     RelationError,
-    RestartHookError,
+    RestartBlockedError,
+    RestartFailedError,
 )
 from tests.unit.test_charm.src.charm import TestCharm
 
@@ -177,13 +178,13 @@ class ExternalServiceError(RelationError):
     """A charm-specific relation error, as a relation author would define it."""
 
 
-class WorkloadNotReadyError(RestartHookError):
+class WorkloadNotReadyError(RestartBlockedError):
     """A charm-specific error for a condition that clears by itself."""
 
     status_class = ops.WaitingStatus
 
 
-class ActiveStatusError(RestartHookError):
+class ActiveStatusError(RestartBlockedError):
     """An error that asks for a status the framework does not accept."""
 
     status_class = ops.ActiveStatus
@@ -199,7 +200,7 @@ class RelationErrorPreRestartCharm(RestartEventsCharm):
 
 
 class WaitingErrorPreRestartCharm(RestartEventsCharm):
-    """Charm whose pre_restart observer raises a waiting RestartHookError until it clears."""
+    """Charm whose pre_restart observer raises a waiting RestartBlockedError until it clears."""
 
     def _on_pre_restart(self, _event: RestartEvent) -> None:
         if failing["active"]:
@@ -208,10 +209,10 @@ class WaitingErrorPreRestartCharm(RestartEventsCharm):
 
 
 class RestartHookErrorPostRestartCharm(RestartEventsCharm):
-    """Charm whose post_restart observer raises RestartHookError."""
+    """Charm whose post_restart observer raises RestartBlockedError."""
 
     def _on_post_restart(self, _event: RestartEvent) -> None:
-        raise RestartHookError("the application bootstrap failed")
+        raise RestartBlockedError("the application bootstrap failed")
 
 
 class ActiveStatusErrorCharm(RestartEventsCharm):
@@ -219,3 +220,14 @@ class ActiveStatusErrorCharm(RestartEventsCharm):
 
     def _on_post_restart(self, _event: RestartEvent) -> None:
         raise ActiveStatusError("this must not look active")
+
+
+class BootstrapFailedError(RestartFailedError):
+    """A charm-specific error that fails the hook."""
+
+
+class RestartFailedPostRestartCharm(RestartEventsCharm):
+    """Charm whose post_restart observer raises a subclass of RestartFailedError."""
+
+    def _on_post_restart(self, _event: RestartEvent) -> None:
+        raise BootstrapFailedError("the application bootstrap must be retried")

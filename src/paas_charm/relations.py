@@ -28,6 +28,8 @@ from paas_charm.exceptions import (
     InvalidRelationDataError,
     RelationDataError,
     RelationError,
+    RestartBlockedError,
+    RestartFailedError,
     RestartHookError,
 )
 
@@ -38,6 +40,8 @@ __all__ = [
     "InvalidRelationDataError",
     "RelationDataError",
     "RelationError",
+    "RestartBlockedError",
+    "RestartFailedError",
     "RestartHookError",
 ]
 

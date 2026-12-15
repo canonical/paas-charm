@@ -52,6 +52,7 @@ from tests.unit.test_restart_events.src.charm import (
     LayerAmendingCharm,
     RelationErrorPreRestartCharm,
     RestartEventsCharm,
+    RestartFailedPostRestartCharm,
     RestartHookErrorPostRestartCharm,
     UnitOnlyStatusPostRestartCharm,
     WaitingErrorPreRestartCharm,
@@ -84,6 +85,7 @@ CHARM_ROOTS = {
             RelationErrorPreRestartCharm,
             WaitingErrorPreRestartCharm,
             RestartHookErrorPostRestartCharm,
+            RestartFailedPostRestartCharm,
             ActiveStatusErrorCharm,
         )
     },

@@ -167,10 +167,12 @@ relations and are re-exported from ``paas_charm.relations``:
 * :class:`paas_charm.exceptions.InvalidRelationDataError`
 * :class:`paas_charm.exceptions.RelationDataError`
 * :class:`paas_charm.exceptions.RestartHookError`
+* :class:`paas_charm.exceptions.RestartBlockedError`
+* :class:`paas_charm.exceptions.RestartFailedError`
 
 ``RelationError`` is the base class of ``RelationDataError``. Raise a subclass of
-``RelationError`` or ``RestartHookError`` from an observer of the ``pre_restart`` and
-``post_restart`` events to stop a restart; see :ref:`ref_restart_events`.
+``RelationError``, ``RestartBlockedError`` or ``RestartFailedError`` from an observer of the
+``pre_restart`` and ``post_restart`` events to stop a restart; see :ref:`ref_restart_events`.
 
 Single definitive env-var mapping
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

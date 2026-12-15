@@ -9,6 +9,7 @@ import pathlib
 import pytest
 from ops import pebble, testing
 
+from paas_charm.exceptions import RestartFailedError
 from tests.unit.conftest import postgresql_relation
 from tests.unit.test_restart_events.src import charm as test_charm
 from tests.unit.test_restart_events.src.charm import (
@@ -23,6 +24,7 @@ from tests.unit.test_restart_events.src.charm import (
     LayerAmendingCharm,
     RelationErrorPreRestartCharm,
     RestartEventsCharm,
+    RestartFailedPostRestartCharm,
     RestartHookErrorPostRestartCharm,
     UnitOnlyStatusPostRestartCharm,
     WaitingErrorPreRestartCharm,
@@ -322,7 +324,7 @@ def test_relation_error_blocks_with_the_relation_name(context_factory, tmp_path)
 
 def test_waiting_error_is_retried_at_update_status(context_factory, tmp_path):
     """
-    arrange: a pre_restart observer raises a RestartHookError subclass that asks for waiting.
+    arrange: a pre_restart observer raises a RestartBlockedError subclass that asks for waiting.
     act: trigger a restart, then run update-status once the condition has cleared.
     assert: the first restart is stopped with a waiting status; update-status restarts the
     workload and the unit becomes active.
@@ -363,7 +365,7 @@ def test_update_status_does_not_restart_after_a_successful_restart(context_facto
 
 def test_restart_hook_error_from_post_restart_blocks(context_factory, tmp_path):
     """
-    act: trigger a restart with a post_restart observer that raises RestartHookError.
+    act: trigger a restart with a post_restart observer that raises RestartBlockedError.
     assert: the unit and the application are blocked with the message of the error.
     """
     context = context_factory(RestartHookErrorPostRestartCharm)
@@ -392,8 +394,8 @@ def test_error_asking_for_active_status_blocks(context_factory, tmp_path):
         pytest.param(BlockedPreRestartCharm, id="RelationDataError"),
         pytest.param(InvalidConfigPreRestartCharm, id="CharmConfigInvalidError"),
         pytest.param(RelationErrorPreRestartCharm, id="RelationError"),
-        pytest.param(WaitingErrorPreRestartCharm, id="RestartHookError-pre"),
-        pytest.param(RestartHookErrorPostRestartCharm, id="RestartHookError-post"),
+        pytest.param(WaitingErrorPreRestartCharm, id="RestartBlockedError-pre"),
+        pytest.param(RestartHookErrorPostRestartCharm, id="RestartBlockedError-post"),
     ],
 )
 def test_caught_errors_leave_no_restart_event_behind(context_factory, tmp_path, charm_type):
@@ -407,3 +409,16 @@ def test_caught_errors_leave_no_restart_event_behind(context_factory, tmp_path, 
     out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
 
     assert not out.deferred
+
+
+def test_restart_failed_error_fails_the_hook(context_factory, tmp_path):
+    """
+    act: trigger a restart with a post_restart observer that raises RestartFailedError.
+    assert: the hook fails with the error, so Juju puts the unit in error state.
+    """
+    context = context_factory(RestartFailedPostRestartCharm)
+
+    with pytest.raises(testing.errors.UncaughtCharmError) as exc_info:
+        context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
+
+    assert isinstance(exc_info.value.__cause__, RestartFailedError)

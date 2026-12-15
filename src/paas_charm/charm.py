@@ -31,7 +31,8 @@ from paas_charm.exceptions import (
     CustomRelationError,
     RelationDataError,
     RelationError,
-    RestartHookError,
+    RestartBlockedError,
+    RestartFailedError,
 )
 from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.oauth import PaaSOAuthRequirer
@@ -653,6 +654,9 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
         Args:
             rerun_migrations: whether it is necessary to run the migrations again.
+
+        Raises:
+            RestartFailedError: an observer of the restart events asked to fail the hook.
         """
         try:
             self._sync_ingress_ports()
@@ -683,10 +687,13 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
-        except (RelationError, RestartHookError) as exc:
+        except (RelationError, RestartBlockedError) as exc:
             self._drop_unfinished_restart_events()
             self._stop_restart(exc)
             return
+        except RestartFailedError:
+            logger.exception("The restart of the workload failed")
+            raise
 
         self._restart_state.stopped = False
         self._set_active_unless_observers_set_status(restarting)
@@ -709,7 +716,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         for event_path in dropped:
             self.framework.drop_snapshot(ops.Handle.from_path(event_path))
 
-    def _stop_restart(self, exc: RelationError | RestartHookError) -> None:
+    def _stop_restart(self, exc: RelationError | RestartBlockedError) -> None:
         """Report an error raised by an observer of the restart events.
 
         The unit status is set to the ``status_class`` of the error. The restart is tried
