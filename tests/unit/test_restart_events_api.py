@@ -13,9 +13,9 @@ from paas_charm.exceptions import RestartFailedError
 from tests.unit.conftest import postgresql_relation
 from tests.unit.test_restart_events.src import charm as test_charm
 from tests.unit.test_restart_events.src.charm import (
-    ActiveStatusErrorCharm,
     AppSubclassCharm,
     BlockedPreRestartCharm,
+    ClearingErrorPreRestartCharm,
     DeferringCharm,
     ExtendedEventsCharm,
     FailedPostRestartCharm,
@@ -27,7 +27,6 @@ from tests.unit.test_restart_events.src.charm import (
     RestartFailedPostRestartCharm,
     RestartHookErrorPostRestartCharm,
     UnitOnlyStatusPostRestartCharm,
-    WaitingErrorPreRestartCharm,
     WaitingPostRestartCharm,
 )
 
@@ -324,17 +323,17 @@ def test_relation_error_blocks_with_the_relation_name(context_factory, tmp_path)
     assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.INACTIVE
 
 
-def test_waiting_error_is_retried_at_update_status(context_factory, tmp_path):
+def test_blocked_error_is_retried_at_update_status(context_factory, tmp_path):
     """
-    arrange: a pre_restart observer raises a RestartBlockedError subclass that asks for waiting.
+    arrange: a pre_restart observer raises a RestartBlockedError subclass until it clears.
     act: trigger a restart, then run update-status once the condition has cleared.
-    assert: the first restart is stopped with a waiting status; update-status restarts the
+    assert: the first restart is stopped with a blocked status; update-status restarts the
     workload and the unit becomes active.
     """
-    context = context_factory(WaitingErrorPreRestartCharm)
+    context = context_factory(ClearingErrorPreRestartCharm)
     out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
 
-    assert out.unit_status == testing.WaitingStatus("waiting for the workload files")
+    assert out.unit_status == testing.BlockedStatus("waiting for the workload files")
     container = out.get_container(CONTAINER_NAME)
     assert container.service_statuses[SERVICE_NAME] == pebble.ServiceStatus.INACTIVE
     assert not test_charm.calls
@@ -354,7 +353,7 @@ def test_update_status_does_not_restart_after_a_successful_restart(context_facto
     act: run update-status.
     assert: update-status does not restart the workload again.
     """
-    context = context_factory(WaitingErrorPreRestartCharm)
+    context = context_factory(ClearingErrorPreRestartCharm)
     out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
     test_charm.failing["active"] = False
     out = context.run(context.on.update_status(), out)
@@ -378,25 +377,13 @@ def test_restart_hook_error_from_post_restart_blocks(context_factory, tmp_path):
     assert out.app_status == testing.BlockedStatus("the application bootstrap failed")
 
 
-def test_error_asking_for_active_status_blocks(context_factory, tmp_path):
-    """
-    act: trigger a restart with an observer that raises an error whose status class is active.
-    assert: the framework blocks the unit instead.
-    """
-    context = context_factory(ActiveStatusErrorCharm)
-
-    out = context.run(context.on.config_changed(), testing.State(**_base_state(tmp_path)))
-
-    assert out.unit_status == testing.BlockedStatus("this must not look active")
-
-
 @pytest.mark.parametrize(
     "charm_type",
     [
         pytest.param(BlockedPreRestartCharm, id="RelationDataError"),
         pytest.param(InvalidConfigPreRestartCharm, id="CharmConfigInvalidError"),
         pytest.param(RelationErrorPreRestartCharm, id="RelationError"),
-        pytest.param(WaitingErrorPreRestartCharm, id="RestartBlockedError-pre"),
+        pytest.param(ClearingErrorPreRestartCharm, id="RestartBlockedError-pre"),
         pytest.param(RestartHookErrorPostRestartCharm, id="RestartBlockedError-post"),
     ],
 )

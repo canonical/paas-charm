@@ -181,14 +181,6 @@ class ExternalServiceError(RelationError):
 class WorkloadNotReadyError(RestartBlockedError):
     """A charm-specific error for a condition that clears by itself."""
 
-    status_class = ops.WaitingStatus
-
-
-class ActiveStatusError(RestartBlockedError):
-    """An error that asks for a status the framework does not accept."""
-
-    status_class = ops.ActiveStatus
-
 
 class RelationErrorPreRestartCharm(RestartEventsCharm):
     """Charm whose pre_restart observer raises a subclass of RelationError."""
@@ -199,8 +191,8 @@ class RelationErrorPreRestartCharm(RestartEventsCharm):
         super()._on_pre_restart(_event)
 
 
-class WaitingErrorPreRestartCharm(RestartEventsCharm):
-    """Charm whose pre_restart observer raises a waiting RestartBlockedError until it clears."""
+class ClearingErrorPreRestartCharm(RestartEventsCharm):
+    """Charm whose pre_restart observer raises RestartBlockedError until it clears."""
 
     def _on_pre_restart(self, _event: RestartEvent) -> None:
         if failing["active"]:
@@ -213,13 +205,6 @@ class RestartHookErrorPostRestartCharm(RestartEventsCharm):
 
     def _on_post_restart(self, _event: RestartEvent) -> None:
         raise RestartBlockedError("the application bootstrap failed")
-
-
-class ActiveStatusErrorCharm(RestartEventsCharm):
-    """Charm whose post_restart observer raises an error asking for ActiveStatus."""
-
-    def _on_post_restart(self, _event: RestartEvent) -> None:
-        raise ActiveStatusError("this must not look active")
 
 
 class BootstrapFailedError(RestartFailedError):

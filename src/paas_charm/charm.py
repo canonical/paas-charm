@@ -755,7 +755,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
     def _stop_restart(self, exc: RelationError | RestartBlockedError) -> None:
         """Report an error raised by an observer of the restart events.
 
-        The unit status is set to the ``status_class`` of the error. The restart is tried
+        The unit is blocked with the message of the error. The restart is tried
         again at the next ``update-status`` event.
 
         Args:
@@ -763,14 +763,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         """
         logger.exception("The restart of the workload was stopped: %s", exc)
         message = f"{exc.relation}: {exc}" if isinstance(exc, RelationError) else str(exc)
-        status_class = exc.status_class
-        if not issubclass(status_class, (ops.BlockedStatus, ops.WaitingStatus)):
-            logger.warning(
-                "%s.status_class must be BlockedStatus or WaitingStatus, using BlockedStatus",
-                type(exc).__name__,
-            )
-            status_class = ops.BlockedStatus
-        self.update_app_and_unit_status(status_class(message))
+        self.update_app_and_unit_status(ops.BlockedStatus(message))
         self._restart_state.stopped = True
 
     def _set_active_unless_observers_set_status(self, restarting: ops.StatusBase) -> None:

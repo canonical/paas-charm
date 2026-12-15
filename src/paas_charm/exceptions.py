@@ -3,8 +3,6 @@
 
 """Exceptions used by charms."""
 
-import ops
-
 
 class CharmConfigInvalidError(Exception):
     """Exception raised when a charm configuration is found to be invalid.
@@ -44,18 +42,15 @@ class RelationError(Exception):
 
     Observers of the ``pre_restart`` and ``post_restart`` events raise it, or a subclass of
     it, to stop the restart of the workload because of a relation. The framework sets the
-    unit status to ``status_class`` with the message ``"<relation>: <message>"``, and tries
+    unit to blocked with the message ``"<relation>: <message>"``, and tries
     the restart again at the next ``update-status`` event. Charms and relations are
     encouraged to subclass it for their own errors.
 
     Attrs:
         relation: The name of the relation with error.
-        status_class: The status the unit is set to. A subclass can set
-            ``ops.WaitingStatus`` when the problem is expected to clear by itself.
     """
 
     relation: str | None = None
-    status_class: type[ops.StatusBase] = ops.BlockedStatus
 
     def __init__(self, message: str, relation: str | None = None):
         """Initialize a new instance of the error.
@@ -93,16 +88,10 @@ class RestartBlockedError(RestartHookError):
     """Raised by an observer of the restart events to stop the restart and block the unit.
 
     Use it for a problem that is not about one relation, such as the application or the
-    charm configuration. The framework sets the unit status to ``status_class`` with the
-    message of the error, and tries the restart again at the next ``update-status`` event.
-    Charms are encouraged to subclass it for their own errors.
-
-    Attrs:
-        status_class: The status the unit is set to. A subclass can set
-            ``ops.WaitingStatus`` when the problem is expected to clear by itself.
+    charm configuration. The framework sets the unit to blocked with the message of the
+    error, and tries the restart again at the next ``update-status`` event. Charms are
+    encouraged to subclass it for their own errors.
     """
-
-    status_class: type[ops.StatusBase] = ops.BlockedStatus
 
 
 class RestartFailedError(RestartHookError):

@@ -41,9 +41,9 @@ from tests.unit.test_custom_relations.src.charm import (
     OverwritingCharm,
 )
 from tests.unit.test_restart_events.src.charm import (
-    ActiveStatusErrorCharm,
     AppSubclassCharm,
     BlockedPreRestartCharm,
+    ClearingErrorPreRestartCharm,
     DeferringCharm,
     ExtendedEventsCharm,
     FailedPostRestartCharm,
@@ -55,7 +55,6 @@ from tests.unit.test_restart_events.src.charm import (
     RestartFailedPostRestartCharm,
     RestartHookErrorPostRestartCharm,
     UnitOnlyStatusPostRestartCharm,
-    WaitingErrorPreRestartCharm,
     WaitingPostRestartCharm,
 )
 
@@ -83,10 +82,9 @@ CHARM_ROOTS = {
             DeferringCharm,
             ExtendedEventsCharm,
             RelationErrorPreRestartCharm,
-            WaitingErrorPreRestartCharm,
+            ClearingErrorPreRestartCharm,
             RestartHookErrorPostRestartCharm,
             RestartFailedPostRestartCharm,
-            ActiveStatusErrorCharm,
         )
     },
     FlaskCharm: PROJECT_ROOT / "examples/flask/charm",

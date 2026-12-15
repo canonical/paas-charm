@@ -225,21 +225,19 @@ When an observer raises ``RelationError`` or ``RestartBlockedError``:
 
 * the restart stops: if the error is raised in ``pre_restart``, the migrations do not run and
   the workload is not restarted;
-* the unit is set to the status of the error, blocked by default;
+* the unit is blocked with the message of the error;
 * the restart is tried again at the next ``update-status`` event, and also on any other event
   that restarts the workload.
 
-A subclass that expects the problem to clear by itself can report waiting instead of blocked:
+For example:
 
 .. code-block:: python
 
-   import ops
    from paas_charm.exceptions import RelationError, RestartBlockedError, RestartFailedError
 
 
    class CertificateNotIssuedError(RelationError):
        relation = "certificates"
-       status_class = ops.WaitingStatus
 
 
    class GroupSyncError(RestartBlockedError):
@@ -248,9 +246,6 @@ A subclass that expects the problem to clear by itself can report waiting instea
 
    class BootstrapFailedError(RestartFailedError):
        """Raised when the application bootstrap must be retried by Juju."""
-
-``status_class`` can be ``ops.BlockedStatus`` or ``ops.WaitingStatus``. Any other status is
-replaced with blocked.
 
 ``RelationDataError`` is a subclass of ``RelationError``, so raised from an observer it
 behaves like any ``RelationError``. ``CharmConfigInvalidError`` raised from an observer blocks
