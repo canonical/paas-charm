@@ -6,7 +6,7 @@ import logging
 import pathlib
 import shutil
 import subprocess
-from typing import cast
+from typing import Iterator
 
 import jubilant
 import pytest
@@ -252,73 +252,6 @@ def deploy_loki_fixture(
     return App(loki_app_name)
 
 
-@pytest.fixture(scope="module", name="flask_non_root_db_app")
-def flask_non_root_db_app_fixture(
-    juju: jubilant.Juju,
-    charm_paths: dict[str, pathlib.Path],
-    test_db_flask_image: str,
-    tmp_path_factory,
-):
-    """Build and deploy the non-root flask charm with test-db-flask image."""
-    framework = "flask"
-    yield from generate_app_fixture(
-        juju=juju,
-        charm_paths=charm_paths,
-        framework=framework,
-        tmp_path_factory=tmp_path_factory,
-        use_postgres=True,
-        resources={
-            "app-image": test_db_flask_image,
-        },
-        charm_dict={"charm-user": "non-root"},
-    )
-
-
-@pytest.fixture(scope="module", name="flask_non_root_app")
-def flask_non_root_app_fixture(
-    juju: jubilant.Juju,
-    charm_paths: dict[str, pathlib.Path],
-    test_flask_image: str,
-    tmp_path_factory,
-):
-    """Build and deploy the non-root flask charm with test-flask image and non-root charm user."""
-    framework = "flask"
-    yield from generate_app_fixture(
-        juju=juju,
-        charm_paths=charm_paths,
-        framework=framework,
-        tmp_path_factory=tmp_path_factory,
-        use_postgres=False,
-        resources={
-            "app-image": test_flask_image,
-        },
-        charm_dict={"charm-user": "non-root"},
-    )
-
-
-@pytest.fixture(scope="module", name="django_non_root_app")
-def django_non_root_app_fixture(
-    juju: jubilant.Juju,
-    charm_paths: dict[str, pathlib.Path],
-    django_app_image: str,
-    tmp_path_factory,
-):
-    """Build and deploy the non-root Django charm with django-app image."""
-    framework = "django"
-    yield from generate_app_fixture(
-        juju=juju,
-        charm_paths=charm_paths,
-        framework=framework,
-        tmp_path_factory=tmp_path_factory,
-        use_postgres=True,
-        config={"django-allowed-hosts": "*"},
-        resources={
-            "app-image": django_app_image,
-        },
-        charm_dict={"charm-user": "non-root"},
-    )
-
-
 @pytest.fixture(scope="module", name="fastapi_app")
 def fastapi_app_fixture(
     juju: jubilant.Juju,
@@ -339,28 +272,6 @@ def fastapi_app_fixture(
     )
 
 
-@pytest.fixture(scope="module", name="fastapi_non_root_app")
-def fastapi_non_root_app_fixture(
-    juju: jubilant.Juju,
-    charm_paths: dict[str, pathlib.Path],
-    fastapi_app_image: str,
-    tmp_path_factory,
-):
-    """Build and deploy the non-root FastAPI charm with fastapi-app image."""
-    framework = "fastapi"
-    yield from generate_app_fixture(
-        juju=juju,
-        charm_paths=charm_paths,
-        framework=framework,
-        tmp_path_factory=tmp_path_factory,
-        resources={
-            "app-image": fastapi_app_image,
-        },
-        config={"non-optional-string": "non-optional-value"},
-        charm_dict={"charm-user": "non-root"},
-    )
-
-
 @pytest.fixture(scope="module", name="go_app")
 def go_app_fixture(
     juju: jubilant.Juju,
@@ -378,27 +289,6 @@ def go_app_fixture(
         resources={
             "app-image": go_app_image,
         },
-    )
-
-
-@pytest.fixture(scope="module", name="go_non_root_app")
-def go_non_root_app_fixture(
-    juju: jubilant.Juju,
-    charm_paths: dict[str, pathlib.Path],
-    go_app_image: str,
-    tmp_path_factory,
-):
-    """Build and deploy the non-root Go charm with go-app image."""
-    framework = "go"
-    yield from generate_app_fixture(
-        juju=juju,
-        charm_paths=charm_paths,
-        framework=framework,
-        tmp_path_factory=tmp_path_factory,
-        resources={
-            "app-image": go_app_image,
-        },
-        charm_dict={"charm-user": "non-root"},
     )
 
 
@@ -433,28 +323,6 @@ def expressjs_app_fixture(
     )
 
     return App(app_name)
-
-
-@pytest.fixture(scope="module", name="expressjs_non_root_app")
-def expressjs_non_root_app_fixture(
-    juju: jubilant.Juju,
-    charm_paths: dict[str, pathlib.Path],
-    tmp_path_factory,
-    expressjs_app_image: str,
-):
-    """Build and deploy the non-root ExpressJS charm with expressjs-app image."""
-    framework = "expressjs"
-    yield from generate_app_fixture(
-        juju=juju,
-        charm_paths=charm_paths,
-        framework=framework,
-        tmp_path_factory=tmp_path_factory,
-        use_postgres=True,
-        resources={
-            "app-image": expressjs_app_image,
-        },
-        charm_dict={"charm-user": "non-root"},
-    )
 
 
 @pytest.fixture(scope="module", name="spring_boot_app")
@@ -679,28 +547,23 @@ def integrate_valkey_flask_fixture(
 
 
 @pytest.fixture(scope="session")
-def juju(request: pytest.FixtureRequest) -> jubilant.Juju:
-    """Pytest fixture that wraps :meth:`jubilant.with_model`."""
+def juju(request: pytest.FixtureRequest) -> Iterator[jubilant.Juju]:
+    """Return a Juju client for the model that the tests run in.
 
+    The tests run in the model the environment provides, which a CI job prepares from scratch:
+    ``--model`` selects another one. Many tests run ``juju trust``, ``juju offer`` and
+    ``juju consume`` against the current model, so this fixture does not create a model of its
+    own.
+    """
     # Ensure the active/default Juju controller is the Kubernetes one (CI: concierge-k8s)
-    # so temporary models and k8s charm deploys land on a Kubernetes cloud.
+    # so k8s charm deploys land on a Kubernetes cloud.
     controller = request.config.getoption("--controller")
     jubilant.Juju().cli("switch", controller, include_model=False)
 
-    use_existing = request.config.getoption("--use-existing", default=False)
-    if use_existing:
-        juju = jubilant.Juju()
-        return juju
-
     model = request.config.getoption("--model")
-    if model:
-        juju = jubilant.Juju(model=model)
-        return juju
-
-    keep_models = cast(bool, request.config.getoption("--keep-models"))
-    with jubilant.temp_model(keep=keep_models, controller=controller) as juju:
-        juju.wait_timeout = 10 * 60
-        return juju
+    juju = jubilant.Juju(model=model) if model else jubilant.Juju()
+    juju.wait_timeout = 10 * 60
+    yield juju
 
 
 @pytest.fixture(scope="module", name="django_app")
