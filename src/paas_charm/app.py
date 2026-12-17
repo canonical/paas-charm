@@ -7,6 +7,7 @@ import collections
 import json
 import logging
 import pathlib
+import typing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -208,6 +209,8 @@ class App:  # pylint: disable=too-many-instance-attributes
             integrations_prefix: prefix for environment variables related to integrations.
         """
         self.__alternate_service_command: str | None = None
+        self.__pre_restart_hook: typing.Callable[[], None] | None = None
+        self.__post_restart_hook: typing.Callable[[], None] | None = None
         self._container = container
         self._charm_state = charm_state
         self._workload_config = workload_config
@@ -226,12 +229,36 @@ class App:  # pylint: disable=too-many-instance-attributes
         if service_names:
             self._container.stop(*service_names)
 
+    def set_restart_hooks(
+        self,
+        *,
+        pre_restart: typing.Callable[[], None] | None = None,
+        post_restart: typing.Callable[[], None] | None = None,
+    ) -> None:
+        """Set the callbacks that the charm runs around a restart of the workload.
+
+        The charm sets them before it calls :meth:`restart`. A subclass that overrides
+        :meth:`restart` keeps the callbacks as long as it calls ``super().restart()``.
+
+        Args:
+            pre_restart: called after the Pebble layer is written and before the database
+                migrations run.
+            post_restart: called after the plan is applied and the workload service has
+                been restarted.
+        """
+        self.__pre_restart_hook = pre_restart
+        self.__post_restart_hook = post_restart
+
     def restart(self) -> None:
         """Restart or start the service if not started with the latest configuration."""
         self._container.add_layer("charm", self._app_layer(), combine=True)
         self._prepare_service_for_restart()
+        if self.__pre_restart_hook:
+            self.__pre_restart_hook()
         self._run_migrations()
         self._container.replan()
+        if self.__post_restart_hook:
+            self.__post_restart_hook()
 
     def gen_environment(self) -> dict[str, str]:
         """Generate the final workload environment in precedence order.

@@ -37,8 +37,14 @@ class MissingCharmLibraryError(Exception):
     """Raised when a required charm library is missing."""
 
 
-class RelationDataError(Exception):
-    """Raised when relation data is either unavailable, invalid or not usable.
+class RelationError(Exception):
+    """Base class for errors about a relation.
+
+    Observers of the ``pre_restart`` and ``post_restart`` events raise it, or a subclass of
+    it, to stop the restart of the workload because of a relation. The framework sets the
+    unit to blocked with the message ``"<relation>: <message>"``, and tries
+    the restart again at the next ``update-status`` event. Charms and relations are
+    encouraged to subclass it for their own errors.
 
     Attrs:
         relation: The name of the relation with error.
@@ -47,7 +53,7 @@ class RelationDataError(Exception):
     relation: str | None = None
 
     def __init__(self, message: str, relation: str | None = None):
-        """Initialize a new instance of the RelationDataError exception.
+        """Initialize a new instance of the error.
 
         Args:
             message: Explanation of the error.
@@ -62,8 +68,41 @@ class RelationDataError(Exception):
         super().__init__(message)
 
 
+class RelationDataError(RelationError):
+    """Raised when relation data is either unavailable, invalid or not usable."""
+
+
 class InvalidRelationDataError(RelationDataError):
     """Raised when a relation data is invalid."""
+
+
+class RestartHookError(Exception):
+    """Base class for the errors raised by observers of the restart events.
+
+    Do not raise it directly. Raise a subclass of :class:`RestartBlockedError` or of
+    :class:`RestartFailedError`, depending on how the unit must react.
+    """
+
+
+class RestartBlockedError(RestartHookError):
+    """Raised by an observer of the restart events to stop the restart and block the unit.
+
+    Use it for a problem that is not about one relation, such as the application or the
+    charm configuration. The framework sets the unit to blocked with the message of the
+    error, and tries the restart again at the next ``update-status`` event. Charms are
+    encouraged to subclass it for their own errors.
+    """
+
+
+class RestartFailedError(RestartHookError):
+    """Raised by an observer of the restart events to fail the hook.
+
+    The framework logs the error and lets it fail the hook, so Juju puts the unit in error
+    state and retries the hook. ``ops`` keeps nothing of the failed hook, so the retried hook
+    runs the restart from the beginning. Use it for a problem that a retry can solve and that
+    must not be hidden behind a status. Charms are encouraged to subclass it for their own
+    errors.
+    """
 
 
 class InvalidCustomCOSDirectoryError(Exception):

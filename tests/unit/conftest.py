@@ -40,6 +40,22 @@ from tests.unit.test_custom_relations.src.charm import (
     InvalidDataCharm,
     OverwritingCharm,
 )
+from tests.unit.test_restart_events.src.charm import (
+    AppSubclassCharm,
+    BlockedPreRestartCharm,
+    ClearingErrorPreRestartCharm,
+    DeferringCharm,
+    ExtendedEventsCharm,
+    FailedPostRestartCharm,
+    FailedPreRestartCharm,
+    InvalidConfigPreRestartCharm,
+    LayerAmendingCharm,
+    RelationErrorPreRestartCharm,
+    RestartEventsCharm,
+    RestartFailedPostRestartCharm,
+    RestartHookErrorPostRestartCharm,
+    WaitingPostRestartCharm,
+)
 
 CONTAINER_NAME = "app"
 PROJECT_ROOT = Path(__file__).parents[2]
@@ -50,6 +66,25 @@ CHARM_ROOTS = {
     InvalidDataCharm: PROJECT_ROOT / "tests/unit/test_custom_relations",
     OverwritingCharm: PROJECT_ROOT / "tests/unit/test_custom_relations",
     BuiltinPrecedenceCharm: PROJECT_ROOT / "tests/unit/test_custom_relations",
+    **{
+        charm_type: PROJECT_ROOT / "tests/unit/test_charm"
+        for charm_type in (
+            RestartEventsCharm,
+            BlockedPreRestartCharm,
+            InvalidConfigPreRestartCharm,
+            LayerAmendingCharm,
+            FailedPreRestartCharm,
+            FailedPostRestartCharm,
+            WaitingPostRestartCharm,
+            AppSubclassCharm,
+            DeferringCharm,
+            ExtendedEventsCharm,
+            RelationErrorPreRestartCharm,
+            ClearingErrorPreRestartCharm,
+            RestartHookErrorPostRestartCharm,
+            RestartFailedPostRestartCharm,
+        )
+    },
     FlaskCharm: PROJECT_ROOT / "examples/flask/charm",
     DjangoCharm: PROJECT_ROOT / "examples/django/charm",
     FastAPICharm: PROJECT_ROOT / "examples/fastapi/charm",

@@ -30,6 +30,9 @@ from paas_charm.exceptions import (
     CharmConfigInvalidError,
     CustomRelationError,
     RelationDataError,
+    RelationError,
+    RestartBlockedError,
+    RestartFailedError,
 )
 from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.oauth import PaaSOAuthRequirer
@@ -64,6 +67,53 @@ from paas_charm.utils import (
 from paas_charm.valkey import ValkeyRelation
 
 logger = logging.getLogger(__name__)
+
+
+class RestartEvent(ops.EventBase):
+    """Event emitted by the charm while it restarts the workload.
+
+    The charm emits ``pre_restart`` after the Pebble layer is written and before the
+    database migrations run. It emits ``post_restart`` after the plan is applied and
+    the workload service has been restarted. Neither event is emitted when the charm
+    is not ready to restart the workload.
+
+    The event carries no data. Observers read what they need from the charm that emits
+    the event: its workload container, workload configuration, environment variables and
+    database migration status keep the names they have in the charm.
+
+    ``post_restart`` does not mean that the application is ready to answer requests.
+    An observer that calls the application must be ready to wait for it or to try again.
+    """
+
+    def defer(self) -> None:
+        """Refuse to defer the event.
+
+        A deferred observer would run again at the start of a later hook, outside of any
+        restart. To stop the restart, raise an exception instead.
+
+        Raises:
+            RuntimeError: always.
+        """
+        raise RuntimeError(
+            "restart events cannot be deferred; raise an exception to stop the restart"
+        )
+
+
+class _RestartStoppedError(Exception):
+    """An observer of the restart events stopped the restart.
+
+    Attrs:
+        error: the error raised by the observer.
+    """
+
+    def __init__(self, error: RelationError | RestartBlockedError):
+        """Initialize the error.
+
+        Args:
+            error: the error raised by the observer.
+        """
+        super().__init__(str(error))
+        self.error = error
 
 
 class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-attributes
@@ -107,6 +157,18 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         # of the application. State only supposed to live within the lifecycle of the container.
         return pathlib.Path("/tmp/paas-charm")  # nosec: B108
 
+    def _define_restart_events(self) -> None:
+        """Define the restart events on the ``on`` object of the charm.
+
+        The events are defined on the class of ``on``, the same way ``ops`` adds the
+        relation events. A charm that replaces ``on`` with the events class of a charm
+        library therefore keeps its own events and also has the restart events.
+        """
+        events_class = type(self.on)
+        for kind in ("pre_restart", "post_restart"):
+            if not hasattr(events_class, kind):
+                self.on.define_event(kind, RestartEvent)
+
     def __init__(self, framework: ops.Framework, framework_name: str) -> None:
         """Initialize the instance.
 
@@ -119,6 +181,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                 framework.
         """
         super().__init__(framework)
+        self._define_restart_events()
         self._framework_name = framework_name
         requires: dict[str, RelationMeta] = self.framework.meta.requires
         relation_interfaces = {
@@ -604,6 +667,9 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
         Args:
             rerun_migrations: whether it is necessary to run the migrations again.
+
+        Raises:
+            RestartFailedError: an observer of the restart events asked to fail the hook.
         """
         try:
             self._sync_ingress_ports()
@@ -615,20 +681,94 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
             if self._oauth:
                 self._oauth.update_client()
-            self.update_app_and_unit_status(ops.MaintenanceStatus("Preparing service for restart"))
-            self._create_app().restart()
+            restarting = ops.MaintenanceStatus("Preparing service for restart")
+            self.update_app_and_unit_status(restarting)
+            app = self._create_app()
+            app.set_restart_hooks(
+                pre_restart=lambda: self._emit_restart_event(self.on.pre_restart),
+                post_restart=lambda: self._emit_restart_event(self.on.post_restart),
+            )
+            app.restart()
+        except _RestartStoppedError as exc:
+            self._drop_unfinished_restart_events()
+            self._stop_restart(exc.error)
+            return
         except CharmConfigInvalidError as exc:
+            self._drop_unfinished_restart_events()
             logger.exception("Wrong Charm Configuration")
             self.update_app_and_unit_status(ops.BlockedStatus(exc.msg))
             return
         except RelationDataError as exc:
+            self._drop_unfinished_restart_events()
             logger.exception(
                 "%s relation data is either invalid, missing or unusable.", exc.relation
             )
             self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
             return
+        except RestartFailedError:
+            logger.exception("The restart of the workload failed")
+            raise
 
-        self.update_app_and_unit_status(ops.ActiveStatus())
+        self._set_active_after_restart()
+
+    def _emit_restart_event(self, bound_event: ops.BoundEvent) -> None:
+        """Emit a restart event and mark the errors raised by its observers.
+
+        A ``RelationError``, including ``RelationDataError``, or a ``RestartBlockedError``
+        raised by an observer is wrapped, so that ``_reconcile`` can tell it apart from the
+        same error raised by the readiness checks or by ``gen_environment()``.
+
+        Args:
+            bound_event: the event to emit.
+
+        Raises:
+            _RestartStoppedError: an observer stopped the restart.
+        """
+        try:
+            bound_event.emit()
+        except (RelationError, RestartBlockedError) as exc:
+            raise _RestartStoppedError(exc) from exc
+
+    def _drop_unfinished_restart_events(self) -> None:
+        """Drop the restart events whose observers did not finish.
+
+        When an observer raises, ops keeps a notice for it and for the observers that did not
+        run yet. The framework catches the error, so the hook succeeds and ops commits the
+        notices. Without this, ops would run those observers again at the start of the next
+        hook, outside of any restart, and an error raised there would fail that hook.
+        """
+        # ops has no public API to list or drop notices.
+        storage = self.framework._storage  # pylint: disable=protected-access
+        dropped: set[str] = set()
+        for event_path, observer_path, method_name in list(storage.notices()):
+            if ops.Handle.from_path(event_path).kind in ("pre_restart", "post_restart"):
+                storage.drop_notice(event_path, observer_path, method_name)
+                dropped.add(event_path)
+        for event_path in dropped:
+            self.framework.drop_snapshot(ops.Handle.from_path(event_path))
+
+    def _stop_restart(self, exc: RelationError | RestartBlockedError) -> None:
+        """Report an error raised by an observer of the restart events.
+
+        The unit is blocked with the message of the error. The restart is tried
+        again at the next event that restarts the workload.
+
+        Args:
+            exc: the error raised by the observer.
+        """
+        logger.exception("The restart of the workload was stopped: %s", exc)
+        message = f"{exc.relation}: {exc}" if isinstance(exc, RelationError) else str(exc)
+        self.update_app_and_unit_status(ops.BlockedStatus(message))
+
+    def _set_active_after_restart(self) -> None:
+        """Set the unit and the application to active after a successful restart.
+
+        Observers of the restart events report a problem by raising one of the restart errors,
+        not by setting a status.
+        """
+        self.unit.status = ops.ActiveStatus()
+        if self.unit.is_leader():
+            self.app.status = ops.ActiveStatus()
 
     def _gen_environment(self) -> dict[str, str]:
         """Generate the environment dictionary used for the App.
