@@ -37,6 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * fix: Order RabbitMQ units by unit number when building `RABBITMQ_CONNECT_STRINGS`, and
   take `RABBITMQ_HOSTNAME` from the lowest-numbered unit, so unchanged relation data gives
   the same environment variables on every reconciliation.
+* refactor: Move the `postgresql`, `mysql` and `mongodb` relations to the custom
+  relations framework, one built-in relation per declared endpoint. The `<NAME>_DB_*`
+  environment variables and the `relations.<endpoint>` `env` template fields are
+  unchanged. A related database whose provider has not shared usable connection data
+  now keeps the unit blocked with a `RelationDataError` instead of starting the
+  workload without those environment variables. Database endpoints must be named
+  `postgresql`, `mysql` or `mongodb` with the matching interface; an endpoint using a
+  database interface under another name is not handled and logs a warning.
 * docs: Add a "Further reading" section with previous and next links to each
   Explanation page.
 * refactor: Move the OpenFGA relation to the custom relations framework. A built-in

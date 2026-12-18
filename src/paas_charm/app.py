@@ -21,14 +21,12 @@ from paas_charm.paas_config import (
     OAuthRelationConfig,
     SecretEnvVarsConfig,
 )
-from paas_charm.relation_fields import database_fields
 from paas_charm.template_context import apply_env_templates
 
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
 
-    from paas_charm.databases import PaaSDatabaseRelationData
     from paas_charm.oauth import PaaSOAuthRelationData
 
 WORKER_SUFFIX = "-worker"
@@ -80,24 +78,6 @@ class WorkloadConfig:  # pylint: disable=too-many-instance-attributes
         """
         unit_id = self.unit_name.split("/")[1]
         return unit_id == SCHEDULER_UNIT_NUMBER
-
-
-def generate_db_env(
-    database_name: str, relation_data: "PaaSDatabaseRelationData | None" = None
-) -> dict[str, str]:
-    """Generate environment variable from Database relation data.
-
-    Args:
-        database_name: The name of the database, i.e. POSTGRESQL.
-        relation_data: The charm database integration relation data.
-
-    Returns:
-        Default database environment mappings if DatabaseRelationData is available, empty
-        dictionary otherwise.
-    """
-    if not relation_data:
-        return {}
-    return _db_url_to_env_variables(database_name.upper(), relation_data.uris)
 
 
 # No need to create specific environment variables in most of the
@@ -176,12 +156,10 @@ class App:  # pylint: disable=too-many-instance-attributes
     """Base class for the application manager.
 
     Attributes:
-        generate_db_env: Maps database connection information to environment variables.
         generate_prometheus_env: Maps prometheus connection information to environment variables.
         generate_oauth_env: Maps OAuth connection information to environment variables.
     """
 
-    generate_db_env = staticmethod(generate_db_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
 
@@ -460,11 +438,6 @@ class App:  # pylint: disable=too-many-instance-attributes
             Environment variable mappings for each relation data.
         """
         env: dict[str, str] = {}
-        for (
-            database_name,
-            db_relation_data,
-        ) in self._charm_state.integrations.databases_relation_data.items():
-            env.update(self.generate_db_env(database_name, db_relation_data))
         env.update(self.generate_prometheus_env(self._workload_config))
         env.update(
             self.generate_oauth_env(
@@ -568,18 +541,3 @@ def encode_env(value: str | int | float | bool | list | dict) -> str:
         The original string if the input is a string, or JSON encoded value.
     """
     return value if isinstance(value, str) else json.dumps(value)
-
-
-def _db_url_to_env_variables(prefix: str, url: str) -> dict[str, str]:
-    """Convert a database url to environment variables.
-
-    Args:
-      prefix: prefix for the environment variables
-      url: url of the database
-
-    Return:
-      All environment variables, that is, the connection string,
-      all components as returned from urllib.parse and the
-      database name extracted from the path
-    """
-    return {f"{prefix}_DB_{k.upper()}": v for k, v in database_fields(url).items()}

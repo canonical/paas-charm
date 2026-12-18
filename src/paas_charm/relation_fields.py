@@ -108,3 +108,17 @@ def database_fields(url: str) -> dict[str, str]:
     return DatabaseURLFields(
         **asdict(parts), name=parts.path.removeprefix("/") if parts.path else None
     ).available()
+
+
+def db_url_to_env_variables(prefix: str, url: str) -> dict[str, str]:
+    """Convert a database url to environment variables.
+
+    Args:
+        prefix: prefix for the environment variables, i.e. POSTGRESQL.
+        url: url of the database.
+
+    Returns:
+        Environment variables with the ``{prefix}_DB_`` prefix for the connection string
+        and its components.
+    """
+    return {f"{prefix}_DB_{k.upper()}": v for k, v in database_fields(url).items()}

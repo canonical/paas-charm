@@ -7,7 +7,7 @@ import logging
 import os
 import pathlib
 import typing
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from pydantic import AliasChoices, BaseModel, Field, ValidationError, create_model
 
@@ -26,7 +26,6 @@ from paas_charm.utils import build_validation_error_message, config_metadata
 if typing.TYPE_CHECKING:  # pragma: nocover
     from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 
-    from paas_charm.databases import PaaSDatabaseRelationData, PaaSDatabaseRequires
     from paas_charm.oauth import PaaSOAuthRelationData, PaaSOAuthRequirer
 
 logger = logging.getLogger(__name__)
@@ -185,11 +184,6 @@ class CharmState:  # pylint: disable=too-many-instance-attributes
         # be missing but is imported from, raising a NameError.
         try:
             integrations = IntegrationsState(
-                databases_relation_data={
-                    db: db_integration_data
-                    for db, db_requirer in integration_requirers.databases.items()
-                    if (db_integration_data := db_requirer.to_relation_data())
-                },
                 oauth=(
                     integration_requirers.oauth.to_relation_data()
                     if integration_requirers.oauth
@@ -306,12 +300,10 @@ class IntegrationRequirers:  # pylint: disable=too-many-instance-attributes
     """Collection of integration requirers.
 
     Attrs:
-        databases: PaaSDatabaseRequires collection.
         oauth: PaaSOAuthRequirer object.
         ingress: IngressPerAppRequirer object.
     """
 
-    databases: dict[str, "PaaSDatabaseRequires"]
     oauth: "PaaSOAuthRequirer | None" = None
     ingress: "IngressPerAppRequirer | None" = None
 
@@ -320,15 +312,11 @@ class IntegrationRequirers:  # pylint: disable=too-many-instance-attributes
 class IntegrationsState:  # pylint: disable=too-many-instance-attributes
     """State of the integrations.
 
-    This state is related to all the relations that can be optional, like databases...
-
     Attrs:
-        databases_relation_data: Map from interface_name to the database relation data.
         oauth: OAuth relation data.
         ingress_url: Public URL published by the ingress relation.
     """
 
-    databases_relation_data: dict[str, "PaaSDatabaseRelationData"] = field(default_factory=dict)
     oauth: "PaaSOAuthRelationData | None" = None
     ingress_url: str | None = None
 

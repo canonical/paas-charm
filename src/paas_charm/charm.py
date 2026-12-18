@@ -9,7 +9,6 @@ import pathlib
 import typing
 
 import ops
-from charms.data_platform_libs.v0.data_interfaces import DatabaseRequiresEvent
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from ops import RelationMeta
 from ops.model import Container
@@ -24,7 +23,10 @@ from paas_charm.charm_state import (
 )
 from paas_charm.charm_utils import block_if_invalid_data
 from paas_charm.database_migration import DatabaseMigration, DatabaseMigrationStatus
-from paas_charm.databases import make_database_requirers
+from paas_charm.databases import (
+    DatabaseRelation,
+    database_relation_classes,
+)
 from paas_charm.env_templates import validate_env_templates
 from paas_charm.exceptions import (
     CharmConfigInvalidError,
@@ -74,6 +76,8 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         paas_config_framework_fields: Mapping from framework fields to paas-config fields.
         custom_relations: Classes describing charm relations.
         builtin_relations: Built-in relation classes, overridable by framework charms.
+        database_relation_base: Class used for the per-endpoint built-in database
+            relations, overridable by framework charms.
     """
 
     framework_config_class: type[BaseModel]
@@ -90,6 +94,31 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         RabbitMQRelation,
         HttpProxyRelation,
     ]
+    database_relation_base: type[CustomRelation] = DatabaseRelation
+
+    def _build_builtin_relation_classes(self) -> list[type[CustomRelation]]:
+        """Build the built-in relation classes for the endpoints declared in the metadata.
+
+        Database relations are declared once per endpoint whose interface is a supported
+        database interface, so a class is built for each of those endpoints. Endpoints
+        declared with any other interface are not database relations.
+
+        Every call builds new classes when database endpoints are declared, so the result
+        must be computed once and reused: the relation instances are matched against these
+        classes by identity in :meth:`_active_builtin_template_relations` and
+        :meth:`_init_custom_relations`.
+
+        Returns:
+            The built-in relation classes, including one per declared database endpoint.
+        """
+        requires: dict[str, RelationMeta] = self.framework.meta.requires
+        return [
+            *self.builtin_relations,
+            *database_relation_classes(
+                {endpoint: meta.interface_name for endpoint, meta in requires.items()},
+                base_class=self.database_relation_base,
+            ),
+        ]
 
     @property
     @abc.abstractmethod
@@ -141,7 +170,9 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
         self._secret_key = SecretKeyStorage(charm=self, label="app-secret-key")
         self._peers = Peers(charm=self)
-        self._database_requirers = make_database_requirers(self, self.app.name)
+        self._builtin_relation_classes: list[type[CustomRelation]] = (
+            self._build_builtin_relation_classes()
+        )
 
         self._database_migration = DatabaseMigration(
             container=self.unit.get_container(self._workload_config.container_name),
@@ -188,26 +219,13 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         )
         self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.secret_changed, self._reconcile_without_migrations)
-        for database_requirer in self._database_requirers.values():
-            self.framework.observe(
-                database_requirer.on.database_created,
-                self._reconcile_with_migrations,
-            )
-            self.framework.observe(
-                database_requirer.on.endpoints_changed,
-                self._reconcile_with_migrations,
-            )
-            self.framework.observe(
-                self.on[database_requirer.relation_name].relation_broken,
-                self._reconcile_without_migrations,
-            )
         self.framework.observe(
             self.on[self._workload_config.container_name].pebble_ready,
             self._reconcile_without_migrations,
         )
 
         self._custom_relations: list[CustomRelation] = self._init_custom_relations(
-            builtin_relations=self.builtin_relations
+            builtin_relations=self._builtin_relation_classes
         )
         self._template_relations: list[CustomRelation] = self._active_builtin_template_relations()
         if self._paas_config.env:
@@ -217,7 +235,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
                     requires=requires,
                     peers=self.framework.meta.peers,
                     has_oauth=self._oauth is not None,
-                    database_endpoints=self._database_requirers,
                     builtin_relations=self._template_relations,
                 ),
                 config_options=config_metadata(pathlib.Path(self.charm_dir)).get("options", {}),
@@ -232,7 +249,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         return [
             relation
             for relation in self._custom_relations
-            if type(relation) in self.builtin_relations
+            if type(relation) in self._builtin_relation_classes
         ]
 
     def _init_ingresses(
@@ -524,23 +541,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
 
         return False
 
-    def _missing_required_database_integrations(
-        self, requires: dict[str, RelationMeta], charm_state: CharmState
-    ) -> typing.Generator:
-        """Return required database integrations.
-
-        Args:
-            requires: relation requires dictionary from metadata
-            charm_state: current charm state
-        """
-        for name in self._database_requirers.keys():
-            if (
-                name not in charm_state.integrations.databases_relation_data
-                or charm_state.integrations.databases_relation_data[name] is None
-            ):
-                if not requires[name].optional:
-                    yield name
-
     def _missing_required_other_integrations(
         self, requires: dict[str, RelationMeta], charm_state: CharmState
     ) -> typing.Generator:
@@ -587,7 +587,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             charm_state: the charm state
         """
         requires = self.framework.meta.requires
-        yield from self._missing_required_database_integrations(requires, charm_state)
         yield from self._missing_required_other_integrations(requires, charm_state)
 
     def _sync_ingress_ports(self) -> None:
@@ -667,7 +666,6 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
             secret_key=self._secret_key,
             peers=self._peers,
             integration_requirers=IntegrationRequirers(
-                databases=self._database_requirers,
                 oauth=self._oauth,
                 ingress=self._ingress,
             ),
@@ -701,7 +699,7 @@ class PaasCharm(abc.ABC, ops.CharmBase):  # pylint: disable=too-many-instance-at
         for ingress, _port in self._ingresses.values():
             ingress._publish_auto_data()
 
-    def _reconcile_with_migrations(self, _: DatabaseRequiresEvent) -> None:
+    def _reconcile_with_migrations(self, _: ops.EventBase) -> None:
         """Handle an event that requires re-running migrations."""
         self._reconcile(rerun_migrations=True)
 

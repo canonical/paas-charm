@@ -13,8 +13,8 @@ from dpcharmlibs.interfaces import ValkeyResponseModel
 from pydantic import ConfigDict, Field
 
 from paas_charm.app import App, WorkloadConfig
-from paas_charm.app import generate_db_env as base_generate_db_env
 from paas_charm.charm import PaasCharm
+from paas_charm.databases import DatabaseRelation
 from paas_charm.framework import FrameworkConfig
 from paas_charm.http_proxy import HttpProxyRelation
 from paas_charm.openfga import OpenfgaRelation
@@ -119,42 +119,46 @@ def generate_oauth_env(
     }
 
 
-def generate_db_env(
-    database_name: str, relation_data: "PaaSDatabaseRelationData | None" = None
-) -> dict[str, str]:
-    """Generate environment variable from Database relation data.
+class SpringDatabaseRelation(DatabaseRelation):
+    """Modified `DatabaseRelation` to produce environment vars for Spring framework."""
 
-    Args:
-        database_name: The name of the database, i.e. POSTGRESQL.
-        relation_data: The charm database integration relation data.
+    @classmethod
+    def _generate_db_env(
+        cls, database_name: str, relation_data: "PaaSDatabaseRelationData | None" = None
+    ) -> dict[str, str]:
+        """Generate environment variable from Database relation data.
 
-    Returns:
-        Default database environment mappings if DatabaseRelationData is available, empty
-        dictionary otherwise.
-    """
-    envvars = base_generate_db_env(database_name, relation_data)
-    if not relation_data:
-        return envvars
-    uri = relation_data.uris.split(",")[0]
-    parsed = urlparse(uri)
-    if database_name in ("mysql", "postgresql"):
-        envvars.update(
-            {
-                "spring.datasource.url": f"jdbc:{parsed.scheme}://{parsed.hostname}:{parsed.port}{parsed.path}",
-                "spring.jpa.hibernate.ddl-auto": "none",
-            }
+        Args:
+            database_name: The name of the database, i.e. POSTGRESQL.
+            relation_data: The charm database integration relation data.
+
+        Returns:
+            Default database environment mappings if DatabaseRelationData is available, empty
+            dictionary otherwise.
+        """
+        if not relation_data:
+            return {}
+        uri = relation_data.uris.split(",")[0]
+        parsed = urlparse(uri)
+        if database_name in ("mysql", "postgresql"):
+            envvars = cls._db_env(database_name, relation_data)
+            envvars.update(
+                {
+                    "spring.datasource.url": f"jdbc:{parsed.scheme}://{parsed.hostname}:{parsed.port}{parsed.path}",
+                    "spring.jpa.hibernate.ddl-auto": "none",
+                }
+            )
+            if parsed.username:
+                envvars["spring.datasource.username"] = parsed.username
+            if parsed.password:
+                envvars["spring.datasource.password"] = parsed.password
+            return envvars
+        if database_name == "mongodb":
+            return {"spring.data.mongodb.uri": uri}
+        logger.warning(
+            "Unknown database relation %s, no environment variables generated", database_name
         )
-        if parsed.username:
-            envvars["spring.datasource.username"] = parsed.username
-        if parsed.password:
-            envvars["spring.datasource.password"] = parsed.password
-        return envvars
-    if database_name == "mongodb":
-        return {"spring.data.mongodb.uri": uri}
-    logger.warning(
-        "Unknown database relation %s, no environment variables generated", database_name
-    )
-    return {}
+        return {}
 
 
 class SpringRabbitMQRelation(RabbitMQRelation):
@@ -445,12 +449,10 @@ class SpringBootApp(App):
     """Spring Boot application with custom environment variable mappers.
 
     Attributes:
-        generate_db_env: Maps database connection information to environment variables.
         generate_prometheus_env: Maps Prometheus connection information to environment variables.
         generate_oauth_env: Maps Oauth connection information to environment variables.
     """
 
-    generate_db_env = staticmethod(generate_db_env)
     generate_prometheus_env = staticmethod(generate_prometheus_env)
     generate_oauth_env = staticmethod(generate_oauth_env)
 
@@ -484,6 +486,7 @@ class Charm(PaasCharm):
         framework_config_class: Base class for framework configuration.
         paas_config_framework_fields: Mapping from framework fields to paas-config fields.
         builtin_relations: Built-in relation classes with Spring Boot-specific behavior.
+        database_relation_base: Database relation class with Spring Boot-specific behavior.
     """
 
     framework_config_class = SpringBootConfig
@@ -498,6 +501,7 @@ class Charm(PaasCharm):
         SpringTracingRelation,
         HttpProxyRelation,
     ]
+    database_relation_base = SpringDatabaseRelation
     paas_config_framework_fields = {
         "server_port": "port",
     }

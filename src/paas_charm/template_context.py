@@ -15,14 +15,14 @@ from ops import RelationMeta
 
 from paas_charm import env_templates
 from paas_charm.charm_state import CharmState
-from paas_charm.databases import PaaSDatabaseRelationData
+from paas_charm.databases import DatabaseRelation, database_template_fields
 from paas_charm.exceptions import CharmConfigInvalidError
 from paas_charm.http_proxy import HttpProxyRelation, http_proxy_template_fields
 from paas_charm.oauth import PaaSOAuthRelationData
 from paas_charm.openfga import OpenfgaRelation
 from paas_charm.paas_config import OAuthRelationConfig
 from paas_charm.rabbitmq import RabbitMQRelation, rabbitmq_template_fields
-from paas_charm.relation_fields import DatabaseURLFields, database_fields
+from paas_charm.relation_fields import DatabaseURLFields
 from paas_charm.relations import CustomRelation
 from paas_charm.s3 import PaaSS3RelationData, S3Relation
 from paas_charm.saml import PaaSSAMLRelationData, SamlRelation
@@ -39,7 +39,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
     requires: Mapping[str, RelationMeta],
     peers: Mapping[str, RelationMeta],
     has_oauth: bool,
-    database_endpoints: Collection[str],
     builtin_relations: Collection[CustomRelation],
 ) -> dict[str, set[str]]:
     """Describe endpoint fields independently of whether a provider is related.
@@ -48,7 +47,6 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         requires: Declared requires relations from charm metadata.
         peers: Declared peer relations from charm metadata.
         has_oauth: Whether the built-in OAuth requirer is bound.
-        database_endpoints: Bound built-in database endpoint names.
         builtin_relations: Active built-in wrapper relations eligible for templates.
 
     Returns:
@@ -60,12 +58,11 @@ def template_endpoints(  # pylint: disable=too-many-arguments
         result["ingress"] = {"url"}
     if "peers" in peers:
         result["peers"] = {"fqdns"}
-    for name in database_endpoints:
-        result[name] = set(PaaSDatabaseRelationData.model_fields) | db_fields
     if has_oauth:
         ((endpoint, _),) = get_endpoints_by_interface_name(dict(requires), "oauth")
         result[endpoint] = set(PaaSOAuthRelationData.model_fields) | {"redirect_path"}
     wrappers = {
+        DatabaseRelation: database_template_fields(),
         ValkeyRelation: set(ValkeyResponseModel.model_fields) | db_fields,
         S3Relation: set(PaaSS3RelationData.model_fields),
         SamlRelation: set(PaaSSAMLRelationData.model_fields),
@@ -149,10 +146,7 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
         Relation field values keyed by endpoint name.
     """
     integrations = charm_state.integrations
-    relations: dict[str, dict[str, str]] = {
-        endpoint: {**env_templates.model_fields(db_data), **database_fields(db_data.uris)}
-        for endpoint, db_data in integrations.databases_relation_data.items()
-    }
+    relations: dict[str, dict[str, str]] = {}
     for endpoint, key, value in (
         ("ingress", "url", integrations.ingress_url),
         ("peers", "fqdns", charm_state.peer_fqdns),
@@ -169,6 +163,7 @@ def _relation_template_fields(charm_state: CharmState) -> dict[str, dict[str, st
         if isinstance(
             relation,
             (
+                DatabaseRelation,
                 HttpProxyRelation,
                 OpenfgaRelation,
                 RabbitMQRelation,
