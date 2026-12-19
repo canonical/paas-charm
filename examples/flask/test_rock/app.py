@@ -537,5 +537,7 @@ def opensearch_status():
 
 @app.route("/env")
 def get_env():
-    """Return environment variables"""
-    return jsonify(dict(os.environ))
+    """Return environment variables, excluding the admin application's password."""
+    environment = dict(os.environ)
+    environment.pop("ADMIN_PASSWORD", None)
+    return jsonify(environment)

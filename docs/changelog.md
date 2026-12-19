@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* docs: Replace the multiple-ingress metrics example with a password-protected Flask
+  admin application on a separate workload port, and clarify that per-unit metrics
+  should be scraped through Prometheus rather than ingress.
 * feat: The `opensearch` relation writes the provider's CA chain to
   `/tmp/paas-charm/opensearch-ca.pem` in the workload container and passes its path in
   `OPENSEARCH_TLS_CA_FILE`, for clients that only accept a CA file, such as `opensearch-py`.

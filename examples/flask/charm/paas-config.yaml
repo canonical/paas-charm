@@ -11,6 +11,9 @@ config:
     secret-test:
       secret-env-vars:
         foo-bar: FLASK_SECRET_TEST_TOKEN
+    admin-password:
+      secret-env-vars:
+        password: ADMIN_PASSWORD
 prometheus:
   scrape_configs:
     # Additional job scraping all units on port 8081
@@ -32,8 +35,8 @@ prometheus:
           labels:
             role: "scheduler"
 relations:
-  metrics-ingress:
-    port: 9102
+  admin-ingress:
+    port: 8001
   oidc:
     redirect-path: /callback
     scopes: [openid, profile, email]
