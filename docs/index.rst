@@ -41,7 +41,8 @@ In this documentation
    * -
      -
    * - **Get started**
-     - :doc:`Framework tutorials <tutorial/index>`
+     - :ref:`Explore 12-factor app support <tutorial-explore-12-factor>` | 
+       :doc:`Framework tutorials <tutorial/index>`
    * - **Build and deploy**
      - :ref:`Manage app rocks <rockcraft:how-to-manage-a-12-factor-app-rock>` |
        :ref:`Manage app charms <charmcraft:manage-12-factor-app-charms>` |
